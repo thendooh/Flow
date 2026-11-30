@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --grouped: 242 242 247;
+  --card: 255 255 255;
+  --card2: 242 242 247;
+  --label: 0 0 0;
+  --secondary: 133 133 139;
+  --tertiary: 199 199 204;
+  --separator: 198 198 200;
+  --fill: 118 118 128;
+  --accent: 0 122 255;
+  --danger: 255 59 48;
+  --warn: 255 149 0;
+  --success: 52 199 89;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grouped: 0 0 0;
+    --card: 28 28 30;
+    --card2: 44 44 46;
+    --label: 255 255 255;
+    --secondary: 142 142 147;
+    --tertiary: 72 72 74;
+    --separator: 56 56 58;
+    --fill: 118 118 128;
+    --accent: 10 132 255;
+    --danger: 255 69 58;
+    --warn: 255 159 10;
+    --success: 48 209 88;
+  }
+}
+
+html, body, #root { background: rgb(var(--grouped)); }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  color: rgb(var(--label));
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+input, select, textarea, button { font: inherit; color: inherit; }
+input, select, textarea { font-size: 16px; } /* stops iOS Safari zoom */
+button { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.pb-tabbar { padding-bottom: calc(env(safe-area-inset-bottom) + 72px); }
+.bottom-tabbar { bottom: calc(env(safe-area-inset-bottom) + 64px); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.animate-sheet { animation: sheet-up 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+.animate-fade { animation: fade-in 0.2s ease-out; }
+.animate-toast { animation: toast-in 0.25s ease-out; }

@@ -1,0 +1,247 @@
+// Local-first store. Everything lives in this browser's localStorage, on the phone.
+import { useSyncExternalStore } from 'react';
+import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS, seedTransactions } from './defaults.js';
+import { uuid } from '../utils/format.js';
+import { findDuplicate, makeDedupeKey, mergeDuplicate, normalizeMerchant } from '../parser/transactionParser.js';
+import { createSeededModel, partialFit, predict, renameClass } from '../ml/naiveBayesClassifier.js';
+
+const KEY = 'flowbudget.v1';
+let state = null;
+const listeners = new Set();
+
+function safeRead() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* storage full or blocked: keep working in memory */
+  }
+}
+
+function set(next) {
+  state = next;
+  persist();
+  listeners.forEach((l) => l());
+}
+
+const example = (tx) => ({ merchant: tx.merchant, raw_text: tx.raw_text, amount: tx.amount, occurred_at: tx.occurred_at });
+
+function buildTransaction(input, model, categories, settings) {
+  const tx = {
+    id: uuid(),
+    amount: Math.round(Math.abs(Number(input.amount) || 0) * 100) / 100,
+    currency: input.currency || settings.currency || 'ZAR',
+    merchant: normalizeMerchant(input.merchant) || 'Unknown merchant',
+    occurred_at: input.occurred_at || new Date().toISOString(),
+    source: input.source || 'manual',
+    account_label: input.account_label || '',
+    raw_text: input.raw_text || '',
+    category: input.category || null,
+    predicted_category: null,
+    prediction_confidence: 0,
+    note: input.note || '',
+    status: input.category ? 'labeled' : 'unlabeled',
+    dedupe_key: '',
+    trained_label: null,
+    created_at: new Date().toISOString(),
+  };
+  tx.dedupe_key = makeDedupeKey(tx);
+  const p = predict(model, example(tx), categories.map((c) => c.name));
+  tx.predicted_category = p.label;
+  tx.prediction_confidence = p.confidence;
+  if (!tx.category && settings.auto_apply_high_confidence && p.label && p.confidence >= (settings.auto_apply_threshold || 0.8)) {
+    tx.category = p.label;
+    tx.status = 'labeled';
+    tx.auto_labeled = true;
+  }
+  return tx;
+}
+
+function initialState() {
+  const settings = { ...DEFAULT_SETTINGS, ml_model_state: createSeededModel() };
+  const categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+  let model = settings.ml_model_state;
+  const transactions = [];
+  for (const s of seedTransactions()) {
+    const tx = buildTransaction({ ...s, category: null }, model, categories, { ...settings, auto_apply_high_confidence: false });
+    if (s.category) {
+      tx.category = s.category;
+      tx.status = 'labeled';
+      tx.trained_label = s.category;
+      model = partialFit(model, example(tx), s.category);
+    }
+    transactions.push(tx);
+  }
+  settings.ml_model_state = model;
+  return { version: 1, transactions, categories, settings };
+}
+
+export function getState() {
+  if (!state) {
+    const saved = safeRead();
+    if (saved && saved.transactions && saved.categories && saved.settings) {
+      state = saved;
+      if (!state.settings.ml_model_state || !state.settings.ml_model_state.salt) {
+        state.settings = { ...state.settings, ml_model_state: createSeededModel() };
+      }
+    } else {
+      state = initialState();
+      persist();
+    }
+  }
+  return state;
+}
+
+const subscribe = (l) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+export function useStore(selector = (s) => s) {
+  return selector(useSyncExternalStore(subscribe, getState, getState));
+}
+
+// ---------------- actions ----------------
+
+/** Add a parsed/manual transaction with 5-minute cross-source dedupe. */
+export function addTransaction(input) {
+  const s = getState();
+  const model = s.settings.ml_model_state;
+  const tx = buildTransaction(input, model, s.categories, s.settings);
+  if (!(tx.amount > 0)) return { status: 'ignored', reason: 'no-amount' };
+  const dup = findDuplicate(tx, s.transactions);
+  if (dup) {
+    const merged = mergeDuplicate(dup, tx);
+    set({ ...s, transactions: s.transactions.map((t) => (t.id === dup.id ? merged : t)) });
+    return { status: 'merged', tx: merged };
+  }
+  let nextModel = model;
+  if (tx.category && !tx.auto_labeled) {
+    tx.trained_label = tx.category;
+    nextModel = partialFit(model, example(tx), tx.category);
+  }
+  set({ ...s, transactions: [tx, ...s.transactions], settings: { ...s.settings, ml_model_state: nextModel } });
+  return { status: 'added', tx };
+}
+
+/** Update a transaction; any category change teaches (or corrects) the model. */
+export function updateTransaction(id, patch) {
+  const s = getState();
+  const old = s.transactions.find((t) => t.id === id);
+  if (!old) return;
+  let model = s.settings.ml_model_state;
+  const next = { ...old, ...patch };
+  if (patch.merchant !== undefined) next.merchant = normalizeMerchant(patch.merchant) || 'Unknown merchant';
+  if (patch.amount !== undefined) next.amount = Math.round(Math.abs(Number(patch.amount) || 0) * 100) / 100;
+  next.status = next.category ? 'labeled' : 'unlabeled';
+  if (patch.category !== undefined) next.auto_labeled = false;
+  const label = next.category;
+  const changedLabel = label !== old.trained_label;
+  const changedText = old.trained_label && (next.merchant !== old.merchant || next.amount !== old.amount);
+  if (changedLabel || changedText) {
+    if (old.trained_label) model = partialFit(model, example(old), old.trained_label, -1);
+    if (label) model = partialFit(model, example(next), label, 1);
+    next.trained_label = label || null;
+  }
+  next.dedupe_key = makeDedupeKey(next);
+  set({ ...s, transactions: s.transactions.map((t) => (t.id === id ? next : t)), settings: { ...s.settings, ml_model_state: model } });
+}
+
+export function labelTransaction(id, category, note) {
+  const patch = { category };
+  if (note !== undefined) patch.note = note;
+  updateTransaction(id, patch);
+}
+
+export function deleteTransaction(id) {
+  const s = getState();
+  const old = s.transactions.find((t) => t.id === id);
+  if (!old) return;
+  let model = s.settings.ml_model_state;
+  if (old.trained_label) model = partialFit(model, example(old), old.trained_label, -1);
+  set({ ...s, transactions: s.transactions.filter((t) => t.id !== id), settings: { ...s.settings, ml_model_state: model } });
+}
+
+/** Re-run predictions on unlabeled items (after training or category changes). */
+export function refreshPredictions() {
+  const s = getState();
+  const model = s.settings.ml_model_state;
+  const names = s.categories.map((c) => c.name);
+  const transactions = s.transactions.map((t) => {
+    if (t.status === 'labeled') return t;
+    const p = predict(model, example(t), names);
+    return { ...t, predicted_category: p.label, prediction_confidence: p.confidence };
+  });
+  set({ ...s, transactions });
+}
+
+export function updateSettings(patch) {
+  const s = getState();
+  set({ ...s, settings: { ...s.settings, ...patch } });
+}
+
+export function saveCategory(cat) {
+  const s = getState();
+  const existing = s.categories.find((c) => c.id === cat.id);
+  let { transactions } = s;
+  let model = s.settings.ml_model_state;
+  if (existing && existing.name !== cat.name) {
+    model = renameClass(model, existing.name, cat.name);
+    transactions = transactions.map((t) => ({
+      ...t,
+      category: t.category === existing.name ? cat.name : t.category,
+      predicted_category: t.predicted_category === existing.name ? cat.name : t.predicted_category,
+      trained_label: t.trained_label === existing.name ? cat.name : t.trained_label,
+    }));
+  }
+  const categories = existing ? s.categories.map((c) => (c.id === cat.id ? { ...cat } : c)) : [...s.categories, { ...cat, id: cat.id || uuid() }];
+  set({ ...s, categories, transactions, settings: { ...s.settings, ml_model_state: model } });
+}
+
+export function deleteCategory(id) {
+  const s = getState();
+  const cat = s.categories.find((c) => c.id === id);
+  if (!cat) return;
+  const transactions = s.transactions.map((t) =>
+    t.category === cat.name || t.predicted_category === cat.name
+      ? { ...t, category: t.category === cat.name ? null : t.category, status: t.category === cat.name ? 'unlabeled' : t.status, predicted_category: null, prediction_confidence: 0, trained_label: t.trained_label === cat.name ? null : t.trained_label }
+      : t
+  );
+  const model = renameClass(s.settings.ml_model_state, cat.name, null);
+  set({ ...s, categories: s.categories.filter((c) => c.id !== id), transactions, settings: { ...s.settings, ml_model_state: model } });
+  refreshPredictions();
+}
+
+/** Wipe the brain: new random salt, baseline priors only. */
+export function resetModel({ retrain = false } = {}) {
+  const s = getState();
+  let model = createSeededModel();
+  const transactions = s.transactions.map((t) => {
+    if (retrain && t.category && !t.auto_labeled) {
+      model = partialFit(model, example(t), t.category);
+      return { ...t, trained_label: t.category };
+    }
+    return { ...t, trained_label: null };
+  });
+  set({ ...s, transactions, settings: { ...s.settings, ml_model_state: model } });
+  refreshPredictions();
+}
+
+export function importBackup(data) {
+  if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories) || !data.settings) throw new Error('This file is not a FlowBudget backup.');
+  const settings = { ...DEFAULT_SETTINGS, ...data.settings };
+  if (!settings.ml_model_state || !settings.ml_model_state.salt) settings.ml_model_state = createSeededModel();
+  set({ version: 1, transactions: data.transactions, categories: data.categories, settings });
+}
+
+export function eraseAll() {
+  set(initialState());
+}

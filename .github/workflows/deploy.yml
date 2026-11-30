@@ -1,0 +1,68 @@
+name: Build & Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test (SMS parser + privacy ML)
+        run: npm test
+
+      - name: Build single-file app
+        run: npm run build
+
+      - name: Check dist/index.html is self-contained
+        run: |
+          test -f dist/index.html
+          if grep -Eq '<script[^>]+src=|<link[^>]+stylesheet' dist/index.html; then
+            echo "dist/index.html still references external JS/CSS" && exit 1
+          fi
+          ls -la dist
+
+      - name: Upload dist/index.html as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flowbudget-index-html
+          path: dist/index.html
+
+      - name: Set up GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

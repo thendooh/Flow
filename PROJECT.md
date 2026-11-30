@@ -1,0 +1,85 @@
+# PROJECT.md — Zero-Install iPhone Smart Budget Tracker (Safari PWA + Privacy ML)
+
+> App name: **FlowBudget**. Status: Phases 1, 2 and 3 implemented (see §6).
+
+## 0. Critical environment & phone-only workflow constraints
+
+1. **Zero extra phone or laptop installs.**
+   - iPhone: only built-in **Safari** + built-in **Apple Shortcuts**. No third-party apps.
+   - Laptop: no admin rights, only standard Anaconda Python. No global npm installs or system tools.
+   - All building and bundling happens in **GitHub Actions** (`.github/workflows/deploy.yml`) on every push to `main`, deploying to **GitHub Pages** (`https://<username>.github.io/<repo>/`) and uploading `dist/index.html` as a workflow artifact.
+2. **Single-file HTML + installable iOS PWA.**
+   - Vite + `vite-plugin-singlefile` + `base: './'`, so `npm run build` outputs a self-contained `dist/index.html` (all JS and CSS inlined) with relative paths (`./` and `window.location.origin + window.location.pathname`). Works in GitHub Pages subfolders and from the Home Screen (Safari → Share → Add to Home Screen → Open as Web App).
+3. **Privacy-preserving, fractured Naive Bayes model** (`src/ml/naiveBayesClassifier.js`).
+   - Scrub all PII before feature extraction (account/card numbers, digits, phone numbers, reference codes, exact currency amounts).
+   - Fracture normalized tokens into overlapping character shards and sub-tokens, map them through a per-install salted, one-way FNV-1a numeric bucket hash (`bucket_0`..`bucket_255`), combined with coarse metadata buckets (amount tier `T1`–`T4`, `WKND`/`WKDY`, time block `MORN`/`AFT`/`EVE`/`NIGHT`).
+   - Persist ONLY anonymized numeric bucket counts and class priors in `ml_model_state`. Never plaintext merchant names, SMS words, or reversible keys.
+
+## 1. Product vision & target user
+A **100% local-first, installable iPhone PWA** (React + Tailwind CSS + `lucide-react`, bundled into one self-contained `dist/index.html`, stored in `localStorage` with zero cloud backend, accounts, or API keys) following **Apple Human Interface Guidelines**.
+
+**Core philosophy: "High-schooler simple, zero extra apps"**
+- Only built-in iOS **Safari** and **Apple Shortcuts**. No third-party automation apps, no raw JSON payloads, no tokens.
+- Runs over GitHub Pages HTTPS in Safari (**Add to Home Screen**), with 1-tap Magic URLs (`?sms=...` and `?amount=&merchant=`), share/URL query intake, and 1-tap Clipboard Paste.
+
+## 2. Data models
+1. **Transaction**: `id` (UUID), `amount` (positive for spend), `currency` (default `"ZAR"`), `merchant` (normalized), `occurred_at` (ISO), `source` (`"sms" | "wallet" | "share" | "manual"`), `account_label`, `raw_text`, `category` (string | null), `predicted_category` (string | null), `prediction_confidence` (0–1), `note`, `status` (`"unlabeled" | "labeled"`), `dedupe_key`.
+   Internal helpers: `trained_label` (what the model was taught, so corrections can be un-learned), `auto_labeled`, `merged_sources`, `created_at`.
+2. **Category**: `id`, `name`, `icon` (Lucide name), `color` (iOS palette hex), `monthly_budget` (number | null).
+3. **UserSettings**: `currency` (`"ZAR"`), `month_start_day` (`1`), `auto_apply_high_confidence` (`true`, threshold `0.80`), `ml_model_state` (anonymized bucket counts & priors only).
+
+## 3. Core engines
+1. **SA bank SMS & Wallet parser** — `src/parser/transactionParser.js`
+   - FNB, Capitec, Standard Bank, Absa (comma format), Nedbank, TymeBank, Discovery Bank and Apple Pay/Wallet strings.
+   - Amount after `R`/`ZAR` (`R1,249.50`, `R 85.00`, `R-450.00`, `ZAR 1 249,50`), ignoring balance/available amounts.
+   - Merchant after `@` / `at` / `to` / `from`; account hint (`··1234` or "Main Account").
+   - Filters OTPs, credits (`paid into`, `credited`, `received`, refunds), balance alerts and marketing → `is_debit = false`.
+   - **5-minute cross-source dedupe**: same amount (to the cent) + fuzzy merchant match (bigram Dice ≥ 0.6) within ±5 minutes → merged.
+2. **Fractured & anonymized Naive Bayes** — `src/ml/naiveBayesClassifier.js`
+   - `scrubPII` → tokens (bank boilerplate and suburb words removed) → character trigrams + 4-char prefix/suffix shards → `FNV-1a(salt ‖ probe ‖ shard) mod 256` (3 probes per shard, count-min style) → weighted bucket counts. The merchant's first word (brand) is weighted ×3.
+   - Coarse meta features: `T1` (<R100), `T2` (<R500), `T3` (<R2,000), `T4`; `WKDY`/`WKND`; `MORN`/`AFT`/`EVE`/`NIGHT`.
+   - Incremental `partialFit` on every label/correction (corrections un-learn the old label with weight −1).
+   - Pre-seeded anonymized baseline priors for `Groceries`, `Transport`, `Eating out`, `Bills`, `Entertainment`, `Health`, `Shopping`, `Savings`, `Other` (hashed at first launch, no plaintext kept).
+   - Calibrated confidence (shard evidence scaled to an effective feature count) so the pill shows honest percentages.
+3. **Zero-app-install iPhone connection** — `src/features/connect/`
+   - URL intake (`?sms=`, `?amount=&merchant=&source=wallet`, share-target `?text=&title=&url=`) with `history.replaceState` cleanup (no double logging on refresh).
+   - 1-tap clipboard paste (Inbox "Paste" button and `+` sheet).
+   - In-app setup wizard: Step 1 install, Step 2 Shortcuts automations (Message / Transaction → URL Encode → URL → Open URLs) with **Copy Magic Link** built from `window.location.origin + window.location.pathname`, Step 3 **Simulate Bank SMS** (FNB, Capitec, Standard Bank, Absa, Apple Pay, OTP).
+   - Known iOS limit: links open in Safari, and Home Screen web apps keep separate storage from Safari. The wizard therefore also offers **Clipboard mode** (automation copies the SMS; open the app and tap Paste).
+
+## 4. Apple HIG mobile UI
+- `min-h-[100dvh]`, `env(safe-area-inset-*)`, no horizontal scroll at 375px, ≥44×44px tap targets, 16px inputs, adaptive light/dark (`#F2F2F7`/`#000000` grouped backgrounds, `#FFFFFF`/`#1C1C1E` `rounded-2xl` cards), single accent iOS Blue (`#007AFF`/`#0A84FF`), category colours only on chips and charts.
+- **4-tab frosted bottom bar**
+  1. **Inbox** (live unread badge): newest-first unlabeled cards with ML pill (`Groceries · 92%`), swipe-right or ✓ to accept, tap → bottom sheet (drag handle, category chips, note, Save), `+` for Cash / Paste SMS.
+  2. **Overview**: payday-aware month selector, total spent, interactive donut, budget bars (amber ≥80%, red ≥100%), top merchants.
+  3. **Transactions**: search + Category / Source / Date filter pills, grouped by day, tap to edit or delete.
+  4. **Settings**: Connect Your iPhone guide + SMS simulator, Categories & Budgets editor, Smart Auto-Label toggle, Privacy & ML Brain stats / rebuild / reset, Currency & Payday, Export CSV / Backup JSON / Restore / Erase.
+
+## 5. Seed data
+9 default categories and 8 realistic South African transactions (5 labeled, 3 unlabeled) on first launch (`src/data/defaults.js`).
+
+## 6. Phases
+| Phase | Scope | Status |
+|---|---|---|
+| 1 — Foundation | Vite single-file build, Tailwind HIG tokens, data store + seed, SMS parser + dedupe, privacy Naive Bayes, unit tests | ✅ |
+| 2 — App UI | Inbox, Overview, Transactions, Settings, bottom sheets, donut, budgets, category editor, ML Brain, CSV/JSON | ✅ |
+| 3 — iPhone connection & deploy | Magic URL / share / clipboard intake, setup wizard + simulator, PWA manifest + offline service worker, GitHub Actions → Pages + artifact | ✅ |
+
+## 7. Repository map
+```
+.github/workflows/deploy.yml     build, test, upload dist/index.html artifact, deploy to Pages
+index.html                       iOS PWA meta tags
+public/                          manifest, icons, offline service worker (copied next to index.html)
+src/parser/transactionParser.js  SA bank SMS + Wallet parser, 5-min dedupe
+src/ml/naiveBayesClassifier.js   fractured, salted, bucketed Naive Bayes
+src/data/                        store (localStorage), defaults + seed data
+src/features/connect/            URL/share/clipboard intake, setup wizard, simulator presets
+src/tabs/                        Inbox, Overview, Transactions, Settings
+src/components/                  bottom sheet, rows, chips, donut, toast
+tests/                           node:test suites (no extra installs)
+```
+
+## 8. Deploy (once)
+1. Push to `main` on GitHub.
+2. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. Open **Actions**, re-run the latest "Build & Deploy" run if it ran before step 2. The app is live at `https://<username>.github.io/<repo>/`.
