@@ -43,7 +43,7 @@ export default function InboxTab({ state, goConnect }) {
           <Button onClick={pasteNow}><ClipboardPaste size={20} /> Paste SMS</Button>
           <Button variant="tinted" onClick={() => setAdding('cash')}><Plus size={20} /> Add cash</Button>
         </div>
-        <p className="mt-2 px-1 text-center text-[13px] text-secondary">Copy your bank SMS, then tap Paste SMS.</p>
+        <p className="mt-2 px-1 text-center text-[13px] text-secondary">Bank SMS log themselves once auto-logging is set up. Or copy one and tap Paste SMS.</p>
       </div>
       <div className="space-y-3 px-4 pt-2">
         {items.map((tx) => (
@@ -51,7 +51,7 @@ export default function InboxTab({ state, goConnect }) {
         ))}
         {!items.length && (
           <Empty icon={InboxIcon} title="Inbox zero" text="Pasted purchases that still need a category show up here. Ones FlowBudget is sure about are sorted for you.">
-            <Button variant="plain" onClick={goConnect} className="mt-3"><Smartphone size={18} /> How it works</Button>
+            <Button variant="plain" onClick={goConnect} className="mt-3"><Smartphone size={18} /> Set up auto-logging</Button>
           </Empty>
         )}
       </div>

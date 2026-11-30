@@ -96,81 +96,67 @@ export function Simulator() {
 export default function SetupWizard({ open, onClose }) {
   const standalone = typeof window !== 'undefined' && (window.navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
   return (
-    <BottomSheet open={open} onClose={onClose} title="How to use FlowBudget" tall>
+    <BottomSheet open={open} onClose={onClose} title="Set up auto-logging" tall>
       <p className="mb-4 px-1 text-[15px] text-secondary">
-        Nothing to set up and no extra apps. Everything stays on this phone.
+        One-time setup, about 2 minutes. Uses only Safari and Apple’s built-in <K>Shortcuts</K> app. Everything stays on this phone.
       </p>
 
-      <Step n={1} title="Install on your Home Screen">
+      <Step n={1} title="Add to your Home Screen">
         {standalone ? (
-          <p className="flex items-center gap-2 text-[15px] text-success"><Check size={18} /> Done, you opened FlowBudget from your Home Screen.</p>
+          <div className="rounded-xl bg-warn/15 p-3 text-[15px] leading-snug">
+            <p className="font-semibold">Re-add this icon with one switch off</p>
+            <p className="mt-1 text-[13px] text-secondary">
+              This icon was added with <K>Open as Web App</K> on, so it keeps its own separate storage and auto-logged purchases won’t show up here.
+              Delete this icon, open the app address below in Safari, and add it again with <K>Open as Web App</K> switched <K>off</K>.
+            </p>
+          </div>
         ) : (
           <ol className="list-decimal pl-5">
-            <Li>Open this page in <K>Safari</K>.</Li>
-            <Li>Tap <K>Share</K> <Share size={15} className="inline -mt-1 text-accent" /> at the bottom of the screen.</Li>
-            <Li>Scroll down and tap <K>Add to Home Screen</K> <SquarePlus size={15} className="inline -mt-1" />.</Li>
-            <Li>Keep <K>Open as Web App</K> switched on, then tap <K>Add</K>.</Li>
-            <Li>Open FlowBudget from the new icon.</Li>
+            <Li>In <K>Safari</K>, tap <K>Share</K> <Share size={15} className="inline -mt-1 text-accent" />.</Li>
+            <Li>Tap <K>Add to Home Screen</K> <SquarePlus size={15} className="inline -mt-1" />.</Li>
+            <Li>Switch <K>Open as Web App</K> <K>off</K>, then tap <K>Add</K>.</Li>
           </ol>
         )}
+        <p className="mt-2 text-[13px] text-secondary">Why off? Auto-logged purchases arrive through Safari. With the switch off, the icon opens that same Safari copy, so you see everything in one place.</p>
       </Step>
 
-      <Step n={2} title="Log a purchase in 2 taps">
-        <ol className="list-decimal pl-5">
-          <Li>When your bank SMS arrives, long-press it in <K>Messages</K> and tap <K>Copy</K>.</Li>
-          <Li>Open FlowBudget and tap <K>Paste SMS</K> in the Inbox. Amount, shop and category are filled in for you.</Li>
-          <Li>Paid cash, or no SMS? Tap <K>Add cash</K> and type the amount.</Li>
+      <Step n={2} title="Auto-log your bank SMS">
+        <CopyLink label="Step A: copy your Magic Link" link={magicSmsLink()} />
+        <ol className="mt-3 list-decimal pl-5">
+          <Li>Open <K>Shortcuts</K> → <K>Automation</K> → <K>+</K> → <K>Message</K>.</Li>
+          <Li>Tap <K>Sender</K>, pick your bank, choose <K>Run Immediately</K> → <K>Next</K> → <K>New Blank Automation</K>.</Li>
+          <Li>Add <K>URL Encode</K>. Tap its blue input and pick <V>Shortcut Input</V>.</Li>
+          <Li>Add <K>URL</K>. Paste your Magic Link, then tap right after <code>sms=</code> and pick <V>URL Encoded Text</V>.</Li>
+          <Li>Add <K>Open URLs</K>, then tap <K>Done</K>.</Li>
         </ol>
-        <p className="mt-2 text-[13px] text-secondary">Tip: paste right after you pay. If iPhone asks “Allow Paste?”, tap <K>Allow Paste</K>.</p>
+        <p className="mt-2 text-[13px] text-secondary">Now every purchase SMS from your bank opens FlowBudget and logs itself. Repeat for each bank you use.</p>
       </Step>
 
-      <Step n={3} title="Try it now">
+      <Step n={3} title="Test it">
         <Simulator />
       </Step>
 
       <details className="mb-4 rounded-2xl bg-card p-4 [&_summary::-webkit-details-marker]:hidden">
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2">
           <span>
-            <span className="block text-[17px] font-semibold">Optional: automatic logging</span>
-            <span className="block text-[13px] text-secondary">Advanced. Uses Apple’s built-in Shortcuts app. Skip this if you prefer Paste.</span>
+            <span className="block text-[17px] font-semibold">Extras</span>
+            <span className="block text-[13px] text-secondary">Apple Pay auto-log, and logging without Shortcuts</span>
           </span>
           <ChevronDown size={20} className="shrink-0 text-secondary" />
         </summary>
         <div className="mt-3">
-        <p className="mb-2 text-[15px] font-semibold"><MessageSquare size={16} className="inline -mt-1 text-success" /> A. Bank SMS</p>
-        <ol className="list-decimal pl-5">
-          <Li>Open <K>Shortcuts</K> → <K>Automation</K> tab → <K>+</K> (New Automation).</Li>
-          <Li>Choose <K>Message</K>. Tap <K>Sender</K> and pick your bank (e.g. FNB, Capitec). Set <K>Run Immediately</K>, then <K>Next</K> → <K>New Blank Automation</K>.</Li>
-          <Li>Add the action <K>URL Encode</K>. Tap its input and choose <V>Shortcut Input</V> → <V>Content</V>.</Li>
-          <Li>Add the action <K>URL</K>. Paste the Magic Link below, then right after <code>sms=</code> insert the variable <V>URL Encoded Text</V>.</Li>
-          <Li>Add the action <K>Open URLs</K>. Tap <K>Done</K>.</Li>
-        </ol>
-        <CopyLink label="Bank SMS Magic Link" link={magicSmsLink()} />
+          <p className="mb-2 text-[15px] font-semibold"><Wallet size={16} className="inline -mt-1 text-[#FF9500]" /> Apple Pay (only if your bank sends no SMS)</p>
+          <ol className="list-decimal pl-5">
+            <Li><K>Automation</K> → <K>+</K> → <K>Transaction</K>, pick your cards, <K>Run Immediately</K> → <K>Next</K> → <K>New Blank Automation</K>.</Li>
+            <Li>Add <K>URL Encode</K> with <V>Shortcut Input</V> → <V>Merchant</V>.</Li>
+            <Li>Add <K>URL</K>: paste the link below, after <code>amount=</code> pick <V>Shortcut Input</V> → <V>Amount</V>, type <code>&amp;merchant=</code>, then pick <V>URL Encoded Text</V>.</Li>
+            <Li>Add <K>Open URLs</K> → <K>Done</K>.</Li>
+          </ol>
+          <CopyLink label="Apple Pay Magic Link" link={magicWalletLink()} />
+          <p className="mt-2 text-[13px] text-secondary">Got both the Apple Pay alert and the bank SMS? FlowBudget merges them when the amount matches within 5 minutes.</p>
 
-        <p className="mb-2 mt-5 text-[15px] font-semibold"><Wallet size={16} className="inline -mt-1 text-[#FF9500]" /> B. Apple Pay (Wallet)</p>
-        <ol className="list-decimal pl-5">
-          <Li>In <K>Automation</K> tap <K>+</K> → <K>Transaction</K>. Pick your cards, set <K>Run Immediately</K> → <K>Next</K> → <K>New Blank Automation</K>.</Li>
-          <Li>Add <K>URL Encode</K> with input <V>Shortcut Input</V> → <V>Merchant</V>.</Li>
-          <Li>Add <K>URL</K>. Paste the link below, insert <V>Shortcut Input</V> → <V>Amount</V> after <code>amount=</code>, then type <code>&amp;merchant=</code> and insert <V>URL Encoded Text</V>.</Li>
-          <Li>Add <K>Open URLs</K>. Tap <K>Done</K>.</Li>
-        </ol>
-        <CopyLink label="Apple Pay Magic Link" link={magicWalletLink()} />
-        <p className="mt-2 text-[13px] text-secondary">Paid with Apple Pay and got the bank SMS too? FlowBudget merges them when the amount matches within 5 minutes.</p>
-
-        <div className="mt-4 rounded-xl bg-warn/15 p-3">
-          <p className="text-[15px] font-semibold">Using the Home Screen icon? Read this</p>
-          <p className="mt-1 text-[13px] leading-snug text-secondary">
-            iPhone opens Magic Links in <K>Safari</K>, and Home Screen web apps keep their own separate storage. So links log into the Safari copy of FlowBudget.
-            If you use the Home Screen icon, set up option C instead (or simply keep FlowBudget open as a Safari tab and use A and B).
-          </p>
-        </div>
-        <p className="mb-2 mt-4 text-[15px] font-semibold"><ClipboardPaste size={16} className="inline -mt-1 text-accent" /> C. Clipboard mode (works with the Home Screen app)</p>
-        <ol className="list-decimal pl-5">
-          <Li>Create the same <K>Message</K> automation as in A (Run Immediately).</Li>
-          <Li>Add only the action <K>Copy to Clipboard</K> with <V>Shortcut Input</V> → <V>Content</V>.</Li>
-          <Li>Optional: add <K>Show Notification</K> saying “Bank SMS copied”.</Li>
-          <Li>Later, open FlowBudget and tap <K>Paste</K> in the Inbox. One tap logs it.</Li>
-        </ol>
+          <p className="mb-2 mt-5 text-[15px] font-semibold"><ClipboardPaste size={16} className="inline -mt-1 text-accent" /> Without Shortcuts</p>
+          <p className="text-[15px] leading-snug">Long-press a bank SMS → <K>Copy</K>, open FlowBudget and tap <K>Paste SMS</K>. For cash, tap <K>Add cash</K>.</p>
         </div>
       </details>
 

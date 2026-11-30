@@ -44,7 +44,7 @@ A **100% local-first, installable iPhone PWA** (React + Tailwind CSS + `lucide-r
 3. **Zero-app-install iPhone connection** — `src/features/connect/`
    - URL intake (`?sms=`, `?amount=&merchant=&source=wallet`, share-target `?text=&title=&url=`) with `history.replaceState` cleanup (no double logging on refresh).
    - 1-tap clipboard paste (Inbox "Paste" button and `+` sheet).
-   - In-app guide: Step 1 install, Step 2 **Paste SMS** (main path: copy the bank SMS, tap Paste) or Add cash, Step 3 simulator. Shortcuts automations are an optional, collapsed section (Message / Transaction → URL Encode → URL → Open URLs) with **Copy Magic Link** built from `window.location.origin + window.location.pathname`, Step 3 **Simulate Bank SMS** (FNB, Capitec, Standard Bank, Absa, Apple Pay, OTP).
+   - In-app guide: Step 1 Add to Home Screen (Open as Web App off), Step 2 one Shortcuts Message automation, Step 3 simulator; Apple Pay automation and Paste are under Extras (see §9) (Message / Transaction → URL Encode → URL → Open URLs) with **Copy Magic Link** built from `window.location.origin + window.location.pathname`, Step 3 **Simulate Bank SMS** (FNB, Capitec, Standard Bank, Absa, Apple Pay, OTP).
    - Known iOS limit: links open in Safari, and Home Screen web apps keep separate storage from Safari. The wizard therefore also offers **Clipboard mode** (automation copies the SMS; open the app and tap Paste).
 
 ## 4. Apple HIG mobile UI
@@ -86,3 +86,4 @@ tests/                           node:test suites (no extra installs)
 
 ## 9. Decision log
 - **2026-11-30 — Paste first, Shortcuts optional.** The owner prefers not to use the Shortcuts app. The Inbox now leads with **Paste SMS** and **Add cash**; Shortcuts automations live in a collapsed "Optional: automatic logging" section of the guide. Without Shortcuts nothing logs automatically, because iOS does not let web apps read SMS or Wallet; each purchase is copy SMS → tap Paste.
+- **2026-11-30 — Shortcuts back as the main auto-log path.** The owner chose to use the Shortcuts `Message` automation after all. The guide is now 3 short steps: (1) Add to Home Screen with **Open as Web App off**, so the icon opens the same Safari storage that Magic Links write to; (2) one Message automation (URL Encode → URL → Open URLs) with a Copy Magic Link button; (3) test. Apple Pay automation and Paste/Add cash sit under "Extras" and in the Inbox as backup.
