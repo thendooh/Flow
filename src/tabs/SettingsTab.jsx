@@ -123,17 +123,17 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
     <div className="pb-tabbar">
       <LargeTitle title="Settings" />
       <div className="px-4 pt-2">
-        <Section footer="Uses only Safari and the built-in Shortcuts app. No extra apps, accounts or API keys.">
+        <Section footer="No extra apps, accounts or API keys. Automatic logging with Shortcuts is optional and inside this guide.">
           <button onClick={() => setWizardOpen(true)} className="flex w-full items-center gap-3 p-4 text-left active:bg-fill/20">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent text-white"><Smartphone size={26} /></span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-semibold">Connect Your iPhone</span>
-              <span className="block text-[13px] text-secondary">No extra apps · 3 quick steps: install, auto-log SMS & Apple Pay, test</span>
+              <span className="block text-[17px] font-semibold">How to use FlowBudget</span>
+              <span className="block text-[13px] text-secondary">Install it, then log purchases with 2 taps</span>
             </span>
           </button>
         </Section>
 
-        <Section title="SMS simulator">
+        <Section title="Try with a sample SMS">
           <div className="p-3"><Simulator /></div>
         </Section>
 

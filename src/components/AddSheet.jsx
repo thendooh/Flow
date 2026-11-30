@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Banknote, ClipboardPaste, PenLine } from 'lucide-react';
 import BottomSheet from './BottomSheet.jsx';
 import { Button, CategoryChip, Field, Row, Section, inputCls } from './ui.jsx';
@@ -8,8 +8,14 @@ import { toLocalInput } from '../utils/format.js';
 import { toast } from './Toast.jsx';
 
 /** The "+" action sheet: Cash expense, 1-tap Paste SMS, or type an SMS. */
-export default function AddSheet({ open, onClose, categories }) {
-  const [view, setView] = useState('menu');
+export default function AddSheet({ open, onClose, categories, initialView = 'menu' }) {
+  const [view, setView] = useState(initialView);
+  useEffect(() => {
+    if (open) {
+      setView(initialView);
+      setWhen(toLocalInput(new Date().toISOString()));
+    }
+  }, [open, initialView]);
   const [amount, setAmount] = useState('');
   const [merchant, setMerchant] = useState('');
   const [cat, setCat] = useState(null);

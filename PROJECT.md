@@ -44,7 +44,7 @@ A **100% local-first, installable iPhone PWA** (React + Tailwind CSS + `lucide-r
 3. **Zero-app-install iPhone connection** — `src/features/connect/`
    - URL intake (`?sms=`, `?amount=&merchant=&source=wallet`, share-target `?text=&title=&url=`) with `history.replaceState` cleanup (no double logging on refresh).
    - 1-tap clipboard paste (Inbox "Paste" button and `+` sheet).
-   - In-app setup wizard: Step 1 install, Step 2 Shortcuts automations (Message / Transaction → URL Encode → URL → Open URLs) with **Copy Magic Link** built from `window.location.origin + window.location.pathname`, Step 3 **Simulate Bank SMS** (FNB, Capitec, Standard Bank, Absa, Apple Pay, OTP).
+   - In-app guide: Step 1 install, Step 2 **Paste SMS** (main path: copy the bank SMS, tap Paste) or Add cash, Step 3 simulator. Shortcuts automations are an optional, collapsed section (Message / Transaction → URL Encode → URL → Open URLs) with **Copy Magic Link** built from `window.location.origin + window.location.pathname`, Step 3 **Simulate Bank SMS** (FNB, Capitec, Standard Bank, Absa, Apple Pay, OTP).
    - Known iOS limit: links open in Safari, and Home Screen web apps keep separate storage from Safari. The wizard therefore also offers **Clipboard mode** (automation copies the SMS; open the app and tap Paste).
 
 ## 4. Apple HIG mobile UI
@@ -83,3 +83,6 @@ tests/                           node:test suites (no extra installs)
 1. Push to `main` on GitHub.
 2. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 3. Open **Actions**, re-run the latest "Build & Deploy" run if it ran before step 2. The app is live at `https://<username>.github.io/<repo>/`.
+
+## 9. Decision log
+- **2026-11-30 — Paste first, Shortcuts optional.** The owner prefers not to use the Shortcuts app. The Inbox now leads with **Paste SMS** and **Add cash**; Shortcuts automations live in a collapsed "Optional: automatic logging" section of the guide. Without Shortcuts nothing logs automatically, because iOS does not let web apps read SMS or Wallet; each purchase is copy SMS → tap Paste.

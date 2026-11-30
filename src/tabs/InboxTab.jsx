@@ -11,7 +11,7 @@ import { toast } from '../components/Toast.jsx';
 export default function InboxTab({ state, goConnect }) {
   const { transactions, categories, settings } = state;
   const [open, setOpen] = useState(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(null); // null | 'cash' | 'sms'
   const items = useMemo(
     () => transactions.filter((t) => t.status === 'unlabeled').sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at)),
     [transactions]
@@ -23,8 +23,8 @@ export default function InboxTab({ state, goConnect }) {
       const r = ingestText(text, 'sms');
       toast(r.message, r.ok);
     } catch {
-      setAdding(true);
-      toast('Paste was blocked. Use + → Type or paste SMS text.', false);
+      setAdding('sms');
+      toast('Paste was blocked. Long-press the box and tap Paste.', false);
     }
   };
   const accept = (tx) => {
@@ -37,32 +37,26 @@ export default function InboxTab({ state, goConnect }) {
       <LargeTitle
         title="Inbox"
         subtitle={items.length ? `${items.length} to sort · swipe right to accept` : 'All sorted'}
-        right={
-          <div className="mb-1 flex items-center gap-2">
-            <button aria-label="Paste bank SMS" onClick={pasteNow} className="flex h-11 items-center gap-1.5 rounded-full bg-accent/15 px-3.5 text-[15px] font-semibold text-accent active:opacity-70">
-              <ClipboardPaste size={18} /> Paste
-            </button>
-            <button aria-label="Add spending" onClick={() => setAdding(true)} className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white shadow active:opacity-70">
-              <Plus size={24} strokeWidth={2.6} />
-            </button>
-          </div>
-        }
       />
+      <div className="px-4 pb-1 pt-1">
+        <div className="grid grid-cols-2 gap-2">
+          <Button onClick={pasteNow}><ClipboardPaste size={20} /> Paste SMS</Button>
+          <Button variant="tinted" onClick={() => setAdding('cash')}><Plus size={20} /> Add cash</Button>
+        </div>
+        <p className="mt-2 px-1 text-center text-[13px] text-secondary">Copy your bank SMS, then tap Paste SMS.</p>
+      </div>
       <div className="space-y-3 px-4 pt-2">
         {items.map((tx) => (
           <InboxCard key={tx.id} tx={tx} categories={categories} currency={settings.currency} onOpen={setOpen} onAccept={accept} />
         ))}
         {!items.length && (
-          <Empty icon={InboxIcon} title="Inbox zero" text="New bank SMS and Apple Pay purchases land here. High-confidence ones are labeled for you.">
-            <div className="mt-5 flex w-full max-w-xs flex-col gap-2">
-              <Button variant="tinted" onClick={() => setAdding(true)}><Plus size={18} /> Add spending</Button>
-              <Button variant="plain" onClick={goConnect}><Smartphone size={18} /> Connect your iPhone</Button>
-            </div>
+          <Empty icon={InboxIcon} title="Inbox zero" text="Pasted purchases that still need a category show up here. Ones FlowBudget is sure about are sorted for you.">
+            <Button variant="plain" onClick={goConnect} className="mt-3"><Smartphone size={18} /> How it works</Button>
           </Empty>
         )}
       </div>
       <TxSheet tx={open} categories={categories} currency={settings.currency} mode="label" onClose={() => setOpen(null)} />
-      <AddSheet open={adding} onClose={() => setAdding(false)} categories={categories} />
+      <AddSheet open={!!adding} initialView={adding || 'menu'} onClose={() => setAdding(null)} categories={categories} />
     </div>
   );
 }

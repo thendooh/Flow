@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Share, SquarePlus, Copy, Check, MessageSquare, Wallet, Zap, Link as LinkIcon, ClipboardPaste } from 'lucide-react';
+import { Share, SquarePlus, Copy, Check, MessageSquare, Wallet, Zap, Link as LinkIcon, ClipboardPaste, ChevronDown } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet.jsx';
 import { Button } from '../../components/ui.jsx';
 import { toast } from '../../components/Toast.jsx';
@@ -96,9 +96,9 @@ export function Simulator() {
 export default function SetupWizard({ open, onClose }) {
   const standalone = typeof window !== 'undefined' && (window.navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
   return (
-    <BottomSheet open={open} onClose={onClose} title="Connect your iPhone" tall>
+    <BottomSheet open={open} onClose={onClose} title="How to use FlowBudget" tall>
       <p className="mb-4 px-1 text-[15px] text-secondary">
-        No extra apps. Only <K>Safari</K> and the built-in <K>Shortcuts</K> app. Everything stays on this phone.
+        Nothing to set up and no extra apps. Everything stays on this phone.
       </p>
 
       <Step n={1} title="Install on your Home Screen">
@@ -115,7 +115,28 @@ export default function SetupWizard({ open, onClose }) {
         )}
       </Step>
 
-      <Step n={2} title="Auto-log bank SMS & Apple Pay">
+      <Step n={2} title="Log a purchase in 2 taps">
+        <ol className="list-decimal pl-5">
+          <Li>When your bank SMS arrives, long-press it in <K>Messages</K> and tap <K>Copy</K>.</Li>
+          <Li>Open FlowBudget and tap <K>Paste SMS</K> in the Inbox. Amount, shop and category are filled in for you.</Li>
+          <Li>Paid cash, or no SMS? Tap <K>Add cash</K> and type the amount.</Li>
+        </ol>
+        <p className="mt-2 text-[13px] text-secondary">Tip: paste right after you pay. If iPhone asks “Allow Paste?”, tap <K>Allow Paste</K>.</p>
+      </Step>
+
+      <Step n={3} title="Try it now">
+        <Simulator />
+      </Step>
+
+      <details className="mb-4 rounded-2xl bg-card p-4 [&_summary::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2">
+          <span>
+            <span className="block text-[17px] font-semibold">Optional: automatic logging</span>
+            <span className="block text-[13px] text-secondary">Advanced. Uses Apple’s built-in Shortcuts app. Skip this if you prefer Paste.</span>
+          </span>
+          <ChevronDown size={20} className="shrink-0 text-secondary" />
+        </summary>
+        <div className="mt-3">
         <p className="mb-2 text-[15px] font-semibold"><MessageSquare size={16} className="inline -mt-1 text-success" /> A. Bank SMS</p>
         <ol className="list-decimal pl-5">
           <Li>Open <K>Shortcuts</K> → <K>Automation</K> tab → <K>+</K> (New Automation).</Li>
@@ -150,14 +171,11 @@ export default function SetupWizard({ open, onClose }) {
           <Li>Optional: add <K>Show Notification</K> saying “Bank SMS copied”.</Li>
           <Li>Later, open FlowBudget and tap <K>Paste</K> in the Inbox. One tap logs it.</Li>
         </ol>
-      </Step>
-
-      <Step n={3} title="Test it now">
-        <Simulator />
-      </Step>
+        </div>
+      </details>
 
       <p className="px-1 pb-2 text-[13px] text-secondary">
-        <Zap size={13} className="inline -mt-0.5" /> Tip: copy any bank SMS, then in the Inbox tap <K>+</K> → <K>Paste Bank SMS</K>. App address: <span className="break-all">{appBaseUrl()}</span>
+        <Zap size={13} className="inline -mt-0.5" /> App address: <span className="break-all">{appBaseUrl()}</span>
       </p>
     </BottomSheet>
   );
