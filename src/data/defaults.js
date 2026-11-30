@@ -22,6 +22,8 @@ export const DEFAULT_SETTINGS = {
   onboarded: false,
   appearance: 'light', // 'light' | 'auto' | 'dark'
   samples_cleared: false,
+  autolog_sms: false,
+  autolog_wallet: false,
 };
 
 const ago = (days, h, m) => {

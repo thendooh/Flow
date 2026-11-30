@@ -1,13 +1,14 @@
 // Magic URL + Web Share Target intake.
 //   ?sms=<bank sms text>                       (Shortcuts "Message" automation)
-//   ?amount=<amt>&merchant=<name>[&source=wallet] (Shortcuts "Transaction" automation)
+//   ?pay=<amount> at <merchant>                (Shortcuts "Transaction" automation, Apple Pay)
+//   ?amount=<amt>&merchant=<name>[&source=wallet] (older Apple Pay links, still accepted)
 //   ?text=...&title=...&url=...                (share target)
 import { parseAmount, parseTransactionText, normalizeMerchant } from '../../parser/transactionParser.js';
 import { addTransaction } from '../../data/store.js';
 
 export const appBaseUrl = () => window.location.origin + window.location.pathname;
 export const magicSmsLink = () => `${appBaseUrl()}?sms=`;
-export const magicWalletLink = () => `${appBaseUrl()}?source=wallet&amount=`;
+export const magicWalletLink = () => `${appBaseUrl()}?pay=`;
 
 const REASONS = {
   otp: 'That was a one-time PIN, so nothing was logged.',
@@ -40,6 +41,14 @@ export function ingestAmountMerchant({ amount, merchant, source = 'wallet', acco
   return resultMessage(r);
 }
 
+/** "R 1 249,50 at Woolworths Food" (built by the Shortcuts Text action) -> wallet purchase. */
+export function ingestPay(text) {
+  const raw = String(text || '').trim();
+  const m = /^(.*?)\s+at\s+(.+)$/is.exec(raw);
+  if (m && parseAmount(m[1])) return ingestAmountMerchant({ amount: m[1], merchant: m[2], source: 'wallet' });
+  return ingestText(`Apple Pay: ${raw}`, 'wallet');
+}
+
 function resultMessage(r) {
   if (r.status === 'merged') return { ok: true, message: `Already logged ${r.tx.merchant}, merged the duplicate.`, tx: r.tx };
   if (r.status === 'added') {
@@ -59,9 +68,11 @@ export function handleLaunchIntake() {
   if (![...params.keys()].length) return null;
   let result = null;
   const sms = params.get('sms');
+  const pay = params.get('pay');
   const amount = params.get('amount');
   const shared = [params.get('title'), params.get('text'), params.get('url')].filter(Boolean).join(' ');
-  if (sms) result = ingestText(sms, params.get('source') === 'wallet' ? 'wallet' : 'sms');
+  if (pay) result = ingestPay(pay);
+  else if (sms) result = ingestText(sms, params.get('source') === 'wallet' ? 'wallet' : 'sms');
   else if (amount) result = ingestAmountMerchant({ amount, merchant: params.get('merchant'), source: params.get('source') || 'wallet', account: params.get('account') });
   else if (shared) result = ingestText(shared, 'share');
   try {

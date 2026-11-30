@@ -56,3 +56,10 @@ test('5-minute cross-source dedupe', () => {
   assert.ok(!findDuplicate({ amount: 85, merchant: 'Engen', occurred_at: '2026-11-30T12:01:00Z' }, [a]));
   assert.ok(merchantSimilarity('Checkers Sixty60', 'CHECKERS SIXTY 60') >= 0.6);
 });
+
+test('Apple Pay Shortcuts text "<amount> at <merchant>"', async () => {
+  const { parseAmount: pa } = await import('../src/parser/transactionParser.js');
+  const m = /^(.*?)\s+at\s+(.+)$/is.exec('R 1 249,50 at Woolworths at Mall');
+  assert.equal(pa(m[1]), 1249.5);
+  assert.equal(m[2], 'Woolworths at Mall');
+});

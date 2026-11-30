@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check } from 'lucide-react';
+import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check, ChevronRight } from 'lucide-react';
 import { LargeTitle, Section, Row, Toggle, Button, CategoryIcon, Field, inputCls } from '../components/ui.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
-import SetupWizard, { Simulator } from '../features/connect/SetupWizard.jsx';
+import SetupWizard from '../features/connect/SetupWizard.jsx';
 import { CATEGORY_ICONS } from '../components/icons.js';
 import { IOS_COLORS } from '../data/defaults.js';
 import { CURRENCIES, money } from '../utils/format.js';
@@ -129,14 +129,17 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
           <button onClick={() => setWizardOpen(true)} className="flex w-full items-center gap-3 p-4 text-left active:bg-fill/20">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent text-white"><Smartphone size={26} /></span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-semibold">Set up auto-logging</span>
-              <span className="block text-[13px] text-secondary">Bank SMS log themselves · 2-minute setup with Shortcuts</span>
+              <span className="block text-[17px] font-semibold">Auto-logging</span>
+              <span className="mt-1 flex flex-wrap gap-1.5">
+                {[['Bank SMS', settings.autolog_sms], ['Apple Pay', settings.autolog_wallet]].map(([label, on]) => (
+                  <span key={label} className={`rounded-full px-2 py-0.5 text-[13px] ${on ? 'bg-success/15 text-success' : 'bg-fill/15 text-secondary'}`}>
+                    {label} {on ? 'on' : 'off'}
+                  </span>
+                ))}
+              </span>
             </span>
+            <ChevronRight size={18} className="shrink-0 text-tertiary" />
           </button>
-        </Section>
-
-        <Section title="Try with a sample SMS">
-          <div className="p-3"><Simulator /></div>
         </Section>
 
         <Section title="Categories & budgets" footer="Budget bars turn amber at 80% and red at 100%.">
@@ -198,7 +201,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
         <p className="pb-4 text-center text-[13px] text-secondary">FlowBudget · local-first · no cloud, no accounts</p>
       </div>
 
-      <SetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
+      <SetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} settings={settings} />
       {editing && <CategoryEditor key={editing.id || 'new'} cat={editing} currency={cur} onClose={() => setEditing(null)} />}
 
       <BottomSheet open={sheet === 'brain'} onClose={() => setSheet(null)} title="Privacy & ML Brain">
