@@ -30,6 +30,13 @@ export default function App() {
   const [tab, setTab] = useState(initialTab);
   const [wizardOpen, setWizardOpen] = useState(false);
   const unread = state.transactions.filter((t) => t.status === 'unlabeled').length;
+  const appearance = state.settings.appearance || 'light';
+  useEffect(() => {
+    document.documentElement.dataset.theme = appearance;
+    const dark = appearance === 'dark' || (appearance === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#F8F8FB');
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
+  }, [appearance]);
 
   useEffect(() => {
     const r = handleLaunchIntake();

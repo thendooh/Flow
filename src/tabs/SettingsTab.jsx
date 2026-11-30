@@ -7,7 +7,8 @@ import { CATEGORY_ICONS } from '../components/icons.js';
 import { IOS_COLORS } from '../data/defaults.js';
 import { CURRENCIES, money } from '../utils/format.js';
 import { modelStats } from '../ml/naiveBayesClassifier.js';
-import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions } from '../data/store.js';
+import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData } from '../data/store.js';
+import { seedTransactions } from '../data/defaults.js';
 import { toast } from '../components/Toast.jsx';
 
 async function saveFile(name, content, type) {
@@ -100,6 +101,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
   const stats = useMemo(() => modelStats(settings.ml_model_state), [settings.ml_model_state]);
   const labeled = transactions.filter((t) => t.status === 'labeled');
   const auto = transactions.filter((t) => t.auto_labeled).length;
+  const hasSamples = useMemo(() => transactions.some((t) => seedTransactions().some((s) => s.raw_text === t.raw_text && s.merchant === t.merchant)), [transactions]);
 
   const exportCsv = () => {
     const cols = ['id', 'occurred_at', 'amount', 'currency', 'merchant', 'category', 'source', 'account_label', 'note', 'status', 'predicted_category', 'prediction_confidence'];
@@ -153,6 +155,21 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
           <Row icon={Brain} iconBg="#FF2D55" title="Privacy & ML Brain" value={`${stats.userExamples} learned`} onClick={() => setSheet('brain')} last />
         </Section>
 
+        <Section title="Appearance">
+          <div className="p-2">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-fill/10 p-1" role="radiogroup" aria-label="Appearance">
+              {[['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']].map(([id, label]) => {
+                const on = (settings.appearance || 'light') === id;
+                return (
+                  <button key={id} role="radio" aria-checked={on} onClick={() => updateSettings({ appearance: id })} className={`min-h-[40px] rounded-lg text-[15px] ${on ? 'bg-card font-medium shadow-sm' : 'text-secondary'}`}>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </Section>
+
         <Section title="Money">
           <Row icon={Banknote} iconBg="#34C759" title="Currency">
             <select aria-label="Currency" value={cur} onChange={(e) => updateSettings({ currency: e.target.value })} className="min-h-[44px] max-w-[150px] bg-transparent text-right text-[17px] text-secondary outline-none">
@@ -170,6 +187,11 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
           <Row icon={FileText} iconBg="#34C759" title="Export CSV" onClick={exportCsv} chevron={false} />
           <Row icon={Download} iconBg="#007AFF" title="Backup JSON" onClick={backup} chevron={false} />
           <Row icon={Upload} iconBg="#5856D6" title="Restore from backup" onClick={() => fileRef.current?.click()} chevron={false} />
+          {hasSamples ? (
+            <Row icon={Sparkles} iconBg="#8E8E93" title="Remove sample data" onClick={() => toast(`Removed ${clearSampleData()} sample entries`)} chevron={false} />
+          ) : (
+            <Row icon={Sparkles} iconBg="#8E8E93" title="Load sample data" subtitle="8 example purchases to explore with" onClick={() => toast(`Added ${loadSampleData()} sample entries`)} chevron={false} />
+          )}
           <Row icon={Trash2} iconBg="#FF3B30" title="Erase all data" danger onClick={() => setSheet('erase')} chevron={false} last />
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={restore} />
         </Section>
@@ -190,7 +212,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
             ['Labeled purchases', labeled.length],
           ].map(([k, v]) => (
             <div key={k} className="rounded-2xl bg-card p-3">
-              <p className="text-[22px] font-bold tabular-nums">{v}</p>
+              <p className="text-[22px] font-semibold tabular-nums">{v}</p>
               <p className="text-[13px] text-secondary">{k}</p>
             </div>
           ))}
@@ -211,7 +233,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
       </BottomSheet>
 
       <BottomSheet open={sheet === 'erase'} onClose={() => setSheet(null)} title="Erase all data?">
-        <p className="mb-4 px-1 text-[15px] text-secondary">This deletes every transaction, category and the ML brain from this iPhone, then restores the sample data. It cannot be undone. Make a JSON backup first if you might want it back.</p>
+        <p className="mb-4 px-1 text-[15px] text-secondary">This deletes every transaction, category and the ML brain from this iPhone, so you start fresh. It cannot be undone. Make a JSON backup first if you might want it back.</p>
         <Button variant="danger" className="w-full" onClick={() => { eraseAll(); setSheet(null); toast('All data erased'); }}><Trash2 size={18} /> Erase everything</Button>
       </BottomSheet>
     </div>

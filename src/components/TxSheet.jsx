@@ -4,7 +4,8 @@ import BottomSheet from './BottomSheet.jsx';
 import { Button, CategoryChip, Field, inputCls } from './ui.jsx';
 import { SOURCE_META } from './TxRow.jsx';
 import { money, pct, shortDateTime, toLocalInput } from '../utils/format.js';
-import { updateTransaction, deleteTransaction } from '../data/store.js';
+import { updateTransaction } from '../data/store.js';
+import { deleteWithUndo } from '../data/deleteWithUndo.js';
 import { toast } from './Toast.jsx';
 
 /** Label (Inbox) or full edit (Transactions) bottom sheet. */
@@ -14,7 +15,6 @@ export default function TxSheet({ tx, categories, currency, mode = 'label', onCl
   const [amount, setAmount] = useState('');
   const [merchant, setMerchant] = useState('');
   const [when, setWhen] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
 
   useEffect(() => {
@@ -24,7 +24,6 @@ export default function TxSheet({ tx, categories, currency, mode = 'label', onCl
     setAmount(String(tx.amount));
     setMerchant(tx.merchant);
     setWhen(toLocalInput(tx.occurred_at));
-    setConfirmDelete(false);
     setShowRaw(false);
   }, [tx]);
 
@@ -44,10 +43,8 @@ export default function TxSheet({ tx, categories, currency, mode = 'label', onCl
     onClose();
   };
   const del = () => {
-    if (!confirmDelete) return setConfirmDelete(true);
-    deleteTransaction(tx.id);
-    toast('Transaction deleted');
     onClose();
+    deleteWithUndo(tx);
   };
   const SourceIcon = SOURCE_META[tx.source]?.icon;
 
@@ -58,17 +55,15 @@ export default function TxSheet({ tx, categories, currency, mode = 'label', onCl
       title={edit ? 'Edit transaction' : 'Choose a category'}
       footer={
         <div className="flex gap-3">
-          {edit && (
-            <Button variant="danger" onClick={del} className={confirmDelete ? 'flex-1' : 'w-[56px]'}>
-              <Trash2 size={20} /> {confirmDelete && 'Tap again to delete'}
-            </Button>
-          )}
-          {!confirmDelete && <Button onClick={save} className="flex-1">Save</Button>}
+          <Button variant="danger" onClick={del} className="px-5">
+            <Trash2 size={19} /> Delete
+          </Button>
+          <Button onClick={save} className="flex-1">Save</Button>
         </div>
       }
     >
       <div className="mb-4 rounded-2xl bg-card p-4 text-center">
-        <p className="text-[34px] font-bold tracking-tight tabular-nums">{money(tx.amount, currency)}</p>
+        <p className="text-[34px] font-semibold tracking-tight tabular-nums">{money(tx.amount, currency)}</p>
         <p className="text-[17px] font-semibold">{tx.merchant}</p>
         <p className="mt-1 flex items-center justify-center gap-1.5 text-[13px] text-secondary">
           {SourceIcon && <SourceIcon size={13} />} {SOURCE_META[tx.source]?.label} · {shortDateTime(tx.occurred_at)}

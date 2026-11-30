@@ -62,7 +62,7 @@ export default function OverviewTab({ state }) {
         <Section>
           <div className="p-4">
             <p className="text-[13px] uppercase tracking-wide text-secondary">Total spent</p>
-            <p className="text-[34px] font-bold tracking-tight tabular-nums">{money(data.total, cur)}</p>
+            <p className="text-[34px] font-semibold tracking-tight tabular-nums">{money(data.total, cur)}</p>
             {totalBudget > 0 && (
               <p className="text-[15px] text-secondary">
                 of {money(totalBudget, cur, { decimals: 0 })} budgeted · {data.inPeriod.length} transactions

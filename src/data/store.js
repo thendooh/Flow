@@ -66,9 +66,14 @@ function buildTransaction(input, model, categories, settings) {
 }
 
 function initialState() {
-  const settings = { ...DEFAULT_SETTINGS, ml_model_state: createSeededModel() };
+  const settings = { ...DEFAULT_SETTINGS, ml_model_state: createSeededModel(), samples_cleared: true };
   const categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
-  let model = settings.ml_model_state;
+  // Starts empty: the person adds their own spending.
+  return { version: 1, transactions: [], categories, settings };
+}
+
+/** Sample entries built like real ones (used by "Load sample data"). */
+function sampleTransactions(model, categories, settings) {
   const transactions = [];
   for (const s of seedTransactions()) {
     const tx = buildTransaction({ ...s, category: null }, model, categories, { ...settings, auto_apply_high_confidence: false });
@@ -80,15 +85,29 @@ function initialState() {
     }
     transactions.push(tx);
   }
-  settings.ml_model_state = model;
-  return { version: 1, transactions, categories, settings };
+  return { transactions, model };
+}
+
+const isSample = (t) => seedTransactions().some((s) => s.merchant === t.merchant && Math.abs(s.amount - t.amount) < 0.005 && s.raw_text === t.raw_text);
+
+/** One-time clean-up: phones that installed the first version still hold the 8 sample entries. */
+function removeOldSamples(st) {
+  if (st.settings.samples_cleared) return st;
+  const kept = st.transactions.filter((t) => !isSample(t));
+  let model = createSeededModel();
+  const transactions = kept.map((t) => {
+    if (t.trained_label) model = partialFit(model, example(t), t.trained_label);
+    return t;
+  });
+  return { ...st, transactions, settings: { ...st.settings, ml_model_state: model, samples_cleared: true } };
 }
 
 export function getState() {
   if (!state) {
     const saved = safeRead();
     if (saved && saved.transactions && saved.categories && saved.settings) {
-      state = saved;
+      state = removeOldSamples({ ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings } });
+      persist();
       if (!state.settings.ml_model_state || !state.settings.ml_model_state.salt) {
         state.settings = { ...state.settings, ml_model_state: createSeededModel() };
       }
@@ -161,13 +180,41 @@ export function labelTransaction(id, category, note) {
   updateTransaction(id, patch);
 }
 
+/** Deletes and returns the removed entry, so it can be restored with Undo. */
 export function deleteTransaction(id) {
   const s = getState();
   const old = s.transactions.find((t) => t.id === id);
-  if (!old) return;
+  if (!old) return null;
   let model = s.settings.ml_model_state;
   if (old.trained_label) model = partialFit(model, example(old), old.trained_label, -1);
   set({ ...s, transactions: s.transactions.filter((t) => t.id !== id), settings: { ...s.settings, ml_model_state: model } });
+  return old;
+}
+
+export function restoreTransaction(tx) {
+  const s = getState();
+  if (!tx || s.transactions.some((t) => t.id === tx.id)) return;
+  let model = s.settings.ml_model_state;
+  if (tx.trained_label) model = partialFit(model, example(tx), tx.trained_label);
+  set({ ...s, transactions: [tx, ...s.transactions], settings: { ...s.settings, ml_model_state: model } });
+}
+
+export function loadSampleData() {
+  const s = getState();
+  const { transactions, model } = sampleTransactions(s.settings.ml_model_state, s.categories, s.settings);
+  const fresh = transactions.filter((t) => !s.transactions.some(isSampleOf(t)));
+  set({ ...s, transactions: [...fresh, ...s.transactions], settings: { ...s.settings, ml_model_state: model } });
+  return fresh.length;
+}
+const isSampleOf = (t) => (e) => e.merchant === t.merchant && e.amount === t.amount && e.raw_text === t.raw_text;
+
+export function clearSampleData() {
+  const s = getState();
+  const samples = s.transactions.filter(isSample);
+  let model = s.settings.ml_model_state;
+  for (const t of samples) if (t.trained_label) model = partialFit(model, example(t), t.trained_label, -1);
+  set({ ...s, transactions: s.transactions.filter((t) => !isSample(t)), settings: { ...s.settings, ml_model_state: model } });
+  return samples.length;
 }
 
 /** Re-run predictions on unlabeled items (after training or category changes). */
@@ -243,5 +290,6 @@ export function importBackup(data) {
 }
 
 export function eraseAll() {
-  set(initialState());
+  const s = getState();
+  set({ ...initialState(), settings: { ...initialState().settings, appearance: s.settings.appearance } });
 }

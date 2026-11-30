@@ -52,7 +52,7 @@ function CopyLink({ label, link }) {
 const Step = ({ n, title, children }) => (
   <section className="mb-4 rounded-2xl bg-card p-4">
     <div className="mb-2 flex items-center gap-2.5">
-      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-[15px] font-bold text-white">{n}</span>
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-[15px] font-semibold text-white">{n}</span>
       <h3 className="text-[19px] font-semibold">{title}</h3>
     </div>
     {children}

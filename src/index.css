@@ -3,22 +3,38 @@
 @tailwind utilities;
 
 :root {
-  --grouped: 242 242 247;
+  --grouped: 248 248 251;
   --card: 255 255 255;
-  --card2: 242 242 247;
-  --label: 0 0 0;
-  --secondary: 133 133 139;
-  --tertiary: 199 199 204;
-  --separator: 198 198 200;
-  --fill: 118 118 128;
+  --card2: 244 244 248;
+  --label: 28 28 30;
+  --secondary: 142 142 147;
+  --tertiary: 209 209 214;
+  --separator: 229 229 234;
+  --fill: 142 142 147;
   --accent: 0 122 255;
   --danger: 255 59 48;
   --warn: 255 149 0;
   --success: 52 199 89;
-  color-scheme: light dark;
+  color-scheme: light;
+}
+/* Dark only when the person picks Dark, or picks Auto and the phone is in dark mode */
+:root[data-theme="dark"] {
+  --grouped: 0 0 0;
+  --card: 28 28 30;
+  --card2: 44 44 46;
+  --label: 255 255 255;
+  --secondary: 142 142 147;
+  --tertiary: 72 72 74;
+  --separator: 56 56 58;
+  --fill: 118 118 128;
+  --accent: 10 132 255;
+  --danger: 255 69 58;
+  --warn: 255 159 10;
+  --success: 48 209 88;
+  color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="auto"] {
     --grouped: 0 0 0;
     --card: 28 28 30;
     --card2: 44 44 46;
@@ -31,6 +47,7 @@
     --danger: 255 69 58;
     --warn: 255 159 10;
     --success: 48 209 88;
+    color-scheme: dark;
   }
 }
 
@@ -43,6 +60,8 @@ body {
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
+  font-weight: 400;
+  letter-spacing: -0.01em;
 }
 input, select, textarea, button { font: inherit; color: inherit; }
 input, select, textarea { font-size: 16px; } /* stops iOS Safari zoom */

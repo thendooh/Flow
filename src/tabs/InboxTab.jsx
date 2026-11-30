@@ -5,8 +5,9 @@ import { LargeTitle, Empty, Button } from '../components/ui.jsx';
 import { InboxCard } from '../components/TxRow.jsx';
 import TxSheet from '../components/TxSheet.jsx';
 import AddSheet from '../components/AddSheet.jsx';
-import { labelTransaction } from '../data/store.js';
+import { labelTransaction, loadSampleData } from '../data/store.js';
 import { toast } from '../components/Toast.jsx';
+import { deleteWithUndo } from '../data/deleteWithUndo.js';
 
 export default function InboxTab({ state, goConnect }) {
   const { transactions, categories, settings } = state;
@@ -36,7 +37,7 @@ export default function InboxTab({ state, goConnect }) {
     <div className="pb-tabbar">
       <LargeTitle
         title="Inbox"
-        subtitle={items.length ? `${items.length} to sort · swipe right to accept` : 'All sorted'}
+        subtitle={items.length ? `${items.length} to sort · swipe right to accept, left to delete` : undefined}
       />
       <div className="px-4 pb-1 pt-1">
         <div className="grid grid-cols-2 gap-2">
@@ -47,12 +48,19 @@ export default function InboxTab({ state, goConnect }) {
       </div>
       <div className="space-y-3 px-4 pt-2">
         {items.map((tx) => (
-          <InboxCard key={tx.id} tx={tx} categories={categories} currency={settings.currency} onOpen={setOpen} onAccept={accept} />
+          <InboxCard key={tx.id} tx={tx} categories={categories} currency={settings.currency} onOpen={setOpen} onAccept={accept} onDelete={deleteWithUndo} />
         ))}
         {!items.length && (
-          <Empty icon={InboxIcon} title="Inbox zero" text="Pasted purchases that still need a category show up here. Ones FlowBudget is sure about are sorted for you.">
-            <Button variant="plain" onClick={goConnect} className="mt-3"><Smartphone size={18} /> Set up auto-logging</Button>
-          </Empty>
+          transactions.length === 0 ? (
+            <Empty icon={InboxIcon} title="No spending yet" text="Your purchases will appear here. Set up auto-logging once, or add your first expense above.">
+              <div className="mt-4 flex w-full max-w-xs flex-col gap-1">
+                <Button variant="tinted" onClick={goConnect}><Smartphone size={18} /> Set up auto-logging</Button>
+                <Button variant="plain" onClick={() => toast(`Added ${loadSampleData()} sample entries. Remove them in Settings.`)}>Try with sample data</Button>
+              </div>
+            </Empty>
+          ) : (
+            <Empty icon={InboxIcon} title="All sorted" text="New purchases that need a category show up here. Ones FlowBudget is sure about are sorted for you." />
+          )
         )}
       </div>
       <TxSheet tx={open} categories={categories} currency={settings.currency} mode="label" onClose={() => setOpen(null)} />

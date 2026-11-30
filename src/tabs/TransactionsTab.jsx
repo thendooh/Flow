@@ -4,6 +4,7 @@ import { LargeTitle, Empty } from '../components/ui.jsx';
 import { TxListRow, SOURCE_META } from '../components/TxRow.jsx';
 import TxSheet from '../components/TxSheet.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
+import { deleteWithUndo } from '../data/deleteWithUndo.js';
 import { dayKey, dayLabel, money, periodFor } from '../utils/format.js';
 
 const DATE_OPTS = [
@@ -99,7 +100,7 @@ export default function TransactionsTab({ state }) {
               </div>
               <div className="overflow-hidden rounded-2xl bg-card">
                 {g.map((t, i) => (
-                  <TxListRow key={t.id} tx={t} category={categories.find((c) => c.name === t.category)} currency={cur} onClick={() => setOpen(t)} last={i === g.length - 1} />
+                  <TxListRow key={t.id} tx={t} category={categories.find((c) => c.name === t.category)} currency={cur} onClick={() => setOpen(t)} onDelete={deleteWithUndo} last={i === g.length - 1} />
                 ))}
               </div>
             </section>

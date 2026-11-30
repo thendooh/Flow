@@ -20,6 +20,8 @@ export const DEFAULT_SETTINGS = {
   auto_apply_threshold: 0.8,
   ml_model_state: null,
   onboarded: false,
+  appearance: 'light', // 'light' | 'auto' | 'dark'
+  samples_cleared: false,
 };
 
 const ago = (days, h, m) => {

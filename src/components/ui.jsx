@@ -65,8 +65,8 @@ export function Button({ children, onClick, variant = 'primary', className = '',
 export function CategoryIcon({ category, size = 36 }) {
   const Icon = iconFor(category?.icon);
   return (
-    <span className="flex shrink-0 items-center justify-center rounded-full" style={{ width: size, height: size, background: category ? `${category.color}26` : 'rgb(var(--fill) / 0.15)', color: category?.color || 'rgb(var(--secondary))' }}>
-      <Icon size={size * 0.5} strokeWidth={2.2} />
+    <span className="flex shrink-0 items-center justify-center rounded-full" style={{ width: size, height: size, background: category ? `${category.color}1A` : 'rgb(var(--fill) / 0.15)', color: category?.color || 'rgb(var(--secondary))' }}>
+      <Icon size={size * 0.5} strokeWidth={1.9} />
     </span>
   );
 }
@@ -77,9 +77,9 @@ export function CategoryChip({ category, selected, onClick, small }) {
     <button
       onClick={onClick}
       className={`flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 ${small ? 'text-[15px]' : 'text-[15px]'} font-medium transition-colors`}
-      style={selected ? { background: category.color, borderColor: category.color, color: '#fff' } : { borderColor: `${category.color}55`, background: `${category.color}14`, color: category.color }}
+      style={selected ? { background: category.color, borderColor: category.color, color: '#fff' } : { borderColor: 'transparent', background: `${category.color}12`, color: category.color }}
     >
-      <Icon size={16} strokeWidth={2.4} />
+      <Icon size={16} strokeWidth={2} />
       <span className={selected ? 'text-white' : 'text-label'}>{category.name}</span>
     </button>
   );
@@ -101,7 +101,7 @@ export function LargeTitle({ title, right, subtitle }) {
     <header className="pt-safe sticky top-0 z-20 bg-grouped/85 backdrop-blur-xl">
       <div className="flex items-end justify-between gap-3 px-4 pb-2 pt-3">
         <div className="min-w-0">
-          <h1 className="truncate text-[34px] font-bold leading-tight tracking-tight">{title}</h1>
+          <h1 className="truncate text-[30px] font-semibold leading-tight tracking-tight">{title}</h1>
           {subtitle && <p className="text-[15px] text-secondary">{subtitle}</p>}
         </div>
         {right}

@@ -38,7 +38,7 @@ export default function Donut({ segments, total, currency, active, onSelect, siz
       </svg>
       <button className="absolute inset-[40px] flex flex-col items-center justify-center rounded-full text-center" onClick={() => onSelect(null)}>
         <span className="max-w-full truncate text-[13px] text-secondary">{activeSeg ? activeSeg.label : 'Total spent'}</span>
-        <span className="text-[24px] font-bold tracking-tight">{money(activeSeg ? activeSeg.value : total, currency, { decimals: 0 })}</span>
+        <span className="text-[24px] font-semibold tracking-tight">{money(activeSeg ? activeSeg.value : total, currency, { decimals: 0 })}</span>
         {activeSeg && total > 0 && <span className="text-[13px] text-secondary">{Math.round((activeSeg.value / total) * 100)}% of spend</span>}
       </button>
     </div>
