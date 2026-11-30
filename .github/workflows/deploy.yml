@@ -65,9 +65,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+          if out=$(gh api "repos/${{ github.repository }}/pages" 2>&1); then
+            echo "$out" | head -c 400; echo
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
+            echo "Pages API said: $out" | head -c 400; echo
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::GitHub Pages is off. Turn it on in Settings -> Pages -> Source: GitHub Actions, then re-run this workflow."
           fi
