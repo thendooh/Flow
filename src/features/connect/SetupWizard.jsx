@@ -138,7 +138,7 @@ const SearchAdd = ({ name }) => (
 
 const WRONG_PLACE = (
   <Note warn>
-    <b>Does the top of your screen say “Receive … from Nowhere”?</b> Then you’re in a normal shortcut, not an automation, and you won’t find <K>Run Immediately</K>. Tap <K>‹</K> until you’re on the Shortcuts home screen and start again from step 1.
+    <b>Don’t search for “Wallet”.</b> That only finds Wallet app actions like <i>Open Card</i>. The purchase trigger lives under the blue <K>Automation</K> chip.
   </Note>
 );
 
@@ -148,10 +148,11 @@ const startScreen = (trigger) => ({
     <>
       <Taps>
         <T n={1}>Tap <K>Open Shortcuts</K> below.</T>
-        <T n={2}>At the very bottom of the Shortcuts app, tap <K>Automation</K>.</T>
-        <T n={3}>Tap <K>+</K> in the top-right corner. (First time? Tap <K>New Automation</K> instead.)</T>
+        <T n={2}>On the <K>Library</K> screen, tap <K>Automation</K>.</T>
+        <T n={3}>Tap the round <K>+</K> at the bottom of the screen.</T>
+        <T n={4}>When it asks “What do you want your shortcut to do?”, tap <K>✕</K> to close that box.</T>
+        <T n={5}>In the panel at the bottom, tap the blue <K>Automation</K> chip (next to <i>Scripting</i>). Don’t use the search bar for this.</T>
         {trigger}
-        <T n={7}>Tap <K>Next</K> in the top-right corner, then tap <K>New Blank Automation</K>. You now see an empty screen with a <K>Search</K> bar at the bottom.</T>
       </Taps>
       <a href="shortcuts://" className="mt-4 flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[17px] font-semibold text-white active:opacity-60">
         <ExternalLink size={18} /> Open Shortcuts
@@ -205,9 +206,9 @@ const GUIDES = {
     screens: [
       startScreen(
         <>
-          <T n={4}>Scroll the list and tap <K>Message</K>.</T>
-          <T n={5}>Tap <K>Sender</K> and choose your bank’s SMS sender (e.g. FNB). Leave the rest as is.</T>
-          <T n={6}>On the same screen, tap <K>Run Immediately</K> (it gets a tick). Switch <K>Notify When Run</K> off.</T>
+          <T n={6}>Tap the <K>Message</K> trigger (e.g. “When I get a message…”). It becomes the first block.</T>
+          <T n={7}>In that block, tap the sender and choose your bank’s SMS sender (e.g. FNB).</T>
+          <Note>If your iPhone asks how it should run, choose <K>Run Immediately</K>. If it doesn’t ask, check the <K>⚙︎</K> button at the top right.</Note>
         </>
       ),
       {
@@ -238,22 +239,21 @@ const GUIDES = {
     screens: [
       startScreen(
         <>
-          <T n={4}>Scroll the list and tap <K>Wallet</K> (older iPhones call it <K>Transaction</K>).</T>
-          <T n={5}>Under <K>Cards</K>, tap <K>one</K> card. Each card gets its own automation.</T>
-          <T n={6}>Scroll down on the same screen and tap <K>Run Immediately</K> (it gets a tick). Switch <K>Notify When Run</K> off.</T>
+          <T n={6}>Tap <K>When Any Card is tapped</K>. It becomes the first block and covers all your cards, so you only need this once.</T>
+          <Note>If your iPhone asks how it should run, choose <K>Run Immediately</K>. If it doesn’t ask, check the <K>⚙︎</K> button at the top right. It’s fine if you can’t find it, you’ll just get a small notification each time.</Note>
         </>
       ),
       {
         title: 'Add “Text” with Amount and Merchant',
         body: () => (
           <>
-            <Taps start={8}>
-              <T n={8}><SearchAdd name="Text" /> An empty Text block appears.</T>
-              <T n={9}>Tap <K>inside</K> the empty box. The keyboard opens with a row of blue buttons just above it.</T>
-              <T n={10}>In that row, tap <Tok>Shortcut Input</Tok>. A blue bubble appears in the box.</T>
-              <T n={11}>Now tap that <K>blue bubble</K>. A list pops up. Choose <Tok>Amount</Tok>.</T>
-              <T n={12}>Tap just to the right of the bubble and type a space, <K>at</K>, and another space.</T>
-              <T n={13}>Tap <Tok>Shortcut Input</Tok> in the row above the keyboard again, tap the new bubble, and choose <Tok>Merchant</Tok>.</T>
+            <Taps start={7}>
+              <T n={7}><SearchAdd name="Text" /> An empty Text block appears.</T>
+              <T n={8}>Tap <K>inside</K> the empty box. The keyboard opens with a row of blue buttons just above it.</T>
+              <T n={9}>In that row, tap the blue word for the card tap (usually <Tok>Shortcut Input</Tok>, sometimes <Tok>Transaction</Tok>). A blue bubble appears in the box.</T>
+              <T n={10}>Now tap that <K>blue bubble</K>. A list pops up. Choose <Tok>Amount</Tok>.</T>
+              <T n={11}>Tap just to the right of the bubble and type a space, <K>at</K>, and another space.</T>
+              <T n={12}>Tap that same blue word in the row above the keyboard again, tap the new bubble, and choose <Tok>Merchant</Tok>.</T>
             </Taps>
             <Note>
               The box should now read: <Tok>Amount</Tok> at <Tok>Merchant</Tok>
@@ -267,12 +267,12 @@ const GUIDES = {
         title: 'Add “URL Encode”',
         body: () => (
           <Taps>
-            <T n={14}><SearchAdd name="URL Encode" /></T>
-            <T n={15}>Check the block says <i>URL Encode</i> <Tok>Text</Tok>. If it shows something else, tap that blue word and choose <Tok>Text</Tok>.</T>
+            <T n={13}><SearchAdd name="URL Encode" /></T>
+            <T n={14}>Check the block says <i>URL Encode</i> <Tok>Text</Tok>. If it shows something else, tap that blue word and choose <Tok>Text</Tok>.</T>
           </Taps>
         ),
       },
-      urlScreen(16, 'URL Encoded Text'),
+      urlScreen(15, 'URL Encoded Text'),
       checkScreen((link) => [
         { name: 'Text', color: '#FFCC00', body: <><Tok>Amount</Tok> at <Tok>Merchant</Tok></> },
         { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Text</Tok></> },
@@ -288,7 +288,7 @@ function Guide({ id, done, onBack, cards = 0 }) {
   const titles = ['Copy your link', ...g.screens.map((x) => x.title), 'Test it'];
   const [i, setI] = useState(0);
   const last = i === titles.length - 1;
-  const multi = id === 'wallet';
+  const multi = false;
   const copy = async () => {
     const ok = await copyText(g.link());
     toast(ok ? 'Link copied' : 'Could not copy. Long-press the link to copy it.', ok);
@@ -390,7 +390,7 @@ export default function SetupWizard({ open, onClose, settings = {} }) {
           </p>
           <div className="mb-5 space-y-2">
             <OptionTile g={GUIDES.sms} done={settings.autolog_sms} onClick={() => setGuide('sms')} sub="Card swipes, online and debit orders, from your bank’s SMS" />
-            <OptionTile g={GUIDES.wallet} done={settings.autolog_wallet} onClick={() => setGuide('wallet')} sub={settings.wallet_cards ? `${settings.wallet_cards} card${settings.wallet_cards === 1 ? '' : 's'} set up · tap to add another` : 'Every tap-to-pay. One quick automation per card'} />
+            <OptionTile g={GUIDES.wallet} done={settings.autolog_wallet} onClick={() => setGuide('wallet')} sub={'Every tap-to-pay, all cards, one automation'} />
           </div>
           <p className="mb-5 px-1 text-[13px] text-secondary">Set up both? One purchase can send an Apple Pay alert and a bank SMS. FlowBudget merges them when the amount matches within 5 minutes.</p>
 

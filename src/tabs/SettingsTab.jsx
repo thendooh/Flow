@@ -131,7 +131,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] font-semibold">Auto-logging</span>
               <span className="mt-1 flex flex-wrap gap-1.5">
-                {[['Bank SMS', settings.autolog_sms], [settings.wallet_cards > 1 ? `Apple Pay (${settings.wallet_cards} cards)` : 'Apple Pay', settings.autolog_wallet]].map(([label, on]) => (
+                {[['Bank SMS', settings.autolog_sms], ['Apple Pay', settings.autolog_wallet]].map(([label, on]) => (
                   <span key={label} className={`rounded-full px-2 py-0.5 text-[13px] ${on ? 'bg-success/15 text-success' : 'bg-fill/15 text-secondary'}`}>
                     {label} {on ? 'on' : 'off'}
                   </span>
