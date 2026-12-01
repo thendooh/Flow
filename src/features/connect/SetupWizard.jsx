@@ -169,10 +169,11 @@ const urlScreen = (n, prev) => ({
       <Taps>
         <T n={n}><SearchAdd name="URL" /> Pick the one called just <K>URL</K>.</T>
         <T n={n + 1}>Come back to FlowBudget and tap <K>Copy link</K> below.</T>
-        <T n={n + 2}>In Shortcuts, tap inside the URL box, tap again and choose <K>Paste</K>.</T>
+        <T n={n + 2}>In Shortcuts, tap inside the URL box, tap again and choose <K>Paste</K>. There must be no space or empty line after <K>?pay=</K>.</T>
         <T n={n + 3}>Keep the cursor at the very end. In the row of blue buttons above the keyboard, tap <Tok>{prev}</Tok>.</T>
         <T n={n + 4}><SearchAdd name="Open URLs" /></T>
         <T n={n + 5}>Tap <K>Done</K> in the top-right corner.</T>
+        <Note warn><b>Don’t test it with the ▶ button.</b> Nothing was bought, so Amount and Merchant are empty and Shortcuts says <i>Invalid URL</i>. Test with a real tap instead.</Note>
       </Taps>
       <Button onClick={copy} className="mt-4 w-full"><Copy size={18} /> Copy link</Button>
       <p className="mt-2 break-all text-[13px] text-secondary">{link}</p>
