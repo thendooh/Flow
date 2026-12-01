@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Share, SquarePlus, Copy, Check, MessageSquare, Wallet, Zap, Link as LinkIcon, ClipboardPaste, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, CircleCheck } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet.jsx';
 import { Button } from '../../components/ui.jsx';
@@ -115,6 +115,85 @@ function ActionBlock({ n, name, color, children }) {
 
 const shortLink = (l) => l.replace(/^https?:\/\//, '');
 
+/** Numbered list of single taps. */
+const Taps = ({ start = 1, children }) => (
+  <ol className="space-y-2.5" start={start}>
+    {children}
+  </ol>
+);
+function T({ n, children }) {
+  return (
+    <li className="flex gap-2.5 text-[16px] leading-snug">
+      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 text-[13px] font-semibold text-accent">{n}</span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </li>
+  );
+}
+const Note = ({ children, warn }) => (
+  <div className={`mt-3 rounded-xl p-3 text-[14px] leading-snug ${warn ? 'bg-warn/15' : 'bg-grouped'}`}>{children}</div>
+);
+const SearchAdd = ({ name }) => (
+  <>Tap the <K>Search</K> bar at the bottom of the screen, type <K>{name}</K>, then tap <K>{name}</K> in the results.</>
+);
+
+const WRONG_PLACE = (
+  <Note warn>
+    <b>Does the top of your screen say “Receive … from Nowhere”?</b> Then you’re in a normal shortcut, not an automation, and you won’t find <K>Run Immediately</K>. Tap <K>‹</K> until you’re on the Shortcuts home screen and start again from step 1.
+  </Note>
+);
+
+const startScreen = (trigger) => ({
+  title: 'Create the automation',
+  body: () => (
+    <>
+      <Taps>
+        <T n={1}>Tap <K>Open Shortcuts</K> below.</T>
+        <T n={2}>At the very bottom of the Shortcuts app, tap <K>Automation</K>.</T>
+        <T n={3}>Tap <K>+</K> in the top-right corner. (First time? Tap <K>New Automation</K> instead.)</T>
+        {trigger}
+        <T n={7}>Tap <K>Next</K> in the top-right corner, then tap <K>New Blank Automation</K>. You now see an empty screen with a <K>Search</K> bar at the bottom.</T>
+      </Taps>
+      <a href="shortcuts://" className="mt-4 flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[17px] font-semibold text-white active:opacity-60">
+        <ExternalLink size={18} /> Open Shortcuts
+      </a>
+      {WRONG_PLACE}
+    </>
+  ),
+});
+
+const urlScreen = (n, prev) => ({
+  title: 'Add “URL” and “Open URLs”',
+  body: ({ copy, link }) => (
+    <>
+      <Taps>
+        <T n={n}><SearchAdd name="URL" /> Pick the one called just <K>URL</K>.</T>
+        <T n={n + 1}>Come back to FlowBudget and tap <K>Copy link</K> below.</T>
+        <T n={n + 2}>In Shortcuts, tap inside the URL box, tap again and choose <K>Paste</K>.</T>
+        <T n={n + 3}>Keep the cursor at the very end. In the row of blue buttons above the keyboard, tap <Tok>{prev}</Tok>.</T>
+        <T n={n + 4}><SearchAdd name="Open URLs" /></T>
+        <T n={n + 5}>Tap <K>Done</K> in the top-right corner.</T>
+      </Taps>
+      <Button onClick={copy} className="mt-4 w-full"><Copy size={18} /> Copy link</Button>
+      <p className="mt-2 break-all text-[13px] text-secondary">{link}</p>
+    </>
+  ),
+});
+
+const checkScreen = (blocks) => ({
+  title: 'Check it looks like this',
+  body: ({ link }) => (
+    <>
+      <p className="mb-3 text-[16px] leading-relaxed">Your automation should now show these blocks, top to bottom. Blue words are variables.</p>
+      <div className="space-y-2">
+        {blocks(link).map((a, k) => (
+          <ActionBlock key={a.name} n={k + 1} name={a.name} color={a.color}>{a.body}</ActionBlock>
+        ))}
+      </div>
+      <Note>Something off? Tap a block in Shortcuts to fix it, or tap the <K>✕</K> on it to remove it and add it again.</Note>
+    </>
+  ),
+});
+
 const GUIDES = {
   sms: {
     title: 'Bank SMS',
@@ -123,15 +202,30 @@ const GUIDES = {
     setting: 'autolog_sms',
     link: magicSmsLink,
     test: () => `${magicSmsLink()}${encodeURIComponent(SAMPLE_SMS)}`,
-    trigger: (
-      <>
-        Tap <K>Message</K>. Under <K>Sender</K>, choose your bank (e.g. FNB). Pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.
-      </>
-    ),
-    actions: (link) => [
-      { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Shortcut Input</Tok></> },
-      { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
-      { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
+    screens: [
+      startScreen(
+        <>
+          <T n={4}>Scroll the list and tap <K>Message</K>.</T>
+          <T n={5}>Tap <K>Sender</K> and choose your bank’s SMS sender (e.g. FNB). Leave the rest as is.</T>
+          <T n={6}>On the same screen, tap <K>Run Immediately</K> (it gets a tick). Switch <K>Notify When Run</K> off.</T>
+        </>
+      ),
+      {
+        title: 'Add “URL Encode”',
+        body: () => (
+          <Taps>
+            <T n={8}><SearchAdd name="URL Encode" /></T>
+            <T n={9}>In the new block, tap the faded blue word (it may say <Tok>Text</Tok> or <Tok>Message</Tok>).</T>
+            <T n={10}>From the list that pops up, choose <Tok>Shortcut Input</Tok>. The block now reads <i>URL Encode Shortcut Input</i>.</T>
+          </Taps>
+        ),
+      },
+      urlScreen(11, 'URL Encoded Text'),
+      checkScreen((link) => [
+        { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Shortcut Input</Tok></> },
+        { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
+        { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
+      ]),
     ],
   },
   wallet: {
@@ -141,32 +235,65 @@ const GUIDES = {
     setting: 'autolog_wallet',
     link: magicWalletLink,
     test: () => `${magicWalletLink()}${encodeURIComponent('R52.00 at Vida e Caffe')}`,
-    trigger: (
-      <>
-        Tap <K>Wallet</K> (on older iPhones it is called <K>Transaction</K>). Choose <K>one card</K> (each card gets its own automation), pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.
-      </>
-    ),
-    actions: (link) => [
-      { name: 'Text', color: '#FFCC00', body: <><Tok>Amount</Tok> at <Tok>Merchant</Tok></> },
-      { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Text</Tok></> },
-      { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
-      { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
+    screens: [
+      startScreen(
+        <>
+          <T n={4}>Scroll the list and tap <K>Wallet</K> (older iPhones call it <K>Transaction</K>).</T>
+          <T n={5}>Under <K>Cards</K>, tap <K>one</K> card. Each card gets its own automation.</T>
+          <T n={6}>Scroll down on the same screen and tap <K>Run Immediately</K> (it gets a tick). Switch <K>Notify When Run</K> off.</T>
+        </>
+      ),
+      {
+        title: 'Add “Text” with Amount and Merchant',
+        body: () => (
+          <>
+            <Taps start={8}>
+              <T n={8}><SearchAdd name="Text" /> An empty Text block appears.</T>
+              <T n={9}>Tap <K>inside</K> the empty box. The keyboard opens with a row of blue buttons just above it.</T>
+              <T n={10}>In that row, tap <Tok>Shortcut Input</Tok>. A blue bubble appears in the box.</T>
+              <T n={11}>Now tap that <K>blue bubble</K>. A list pops up. Choose <Tok>Amount</Tok>.</T>
+              <T n={12}>Tap just to the right of the bubble and type a space, <K>at</K>, and another space.</T>
+              <T n={13}>Tap <Tok>Shortcut Input</Tok> in the row above the keyboard again, tap the new bubble, and choose <Tok>Merchant</Tok>.</T>
+            </Taps>
+            <Note>
+              The box should now read: <Tok>Amount</Tok> at <Tok>Merchant</Tok>
+              <br />
+              Can’t see the blue row? Scroll it sideways, or tap the <K>✦</K> / variable icon above the keyboard.
+            </Note>
+          </>
+        ),
+      },
+      {
+        title: 'Add “URL Encode”',
+        body: () => (
+          <Taps>
+            <T n={14}><SearchAdd name="URL Encode" /></T>
+            <T n={15}>Check the block says <i>URL Encode</i> <Tok>Text</Tok>. If it shows something else, tap that blue word and choose <Tok>Text</Tok>.</T>
+          </Taps>
+        ),
+      },
+      urlScreen(16, 'URL Encoded Text'),
+      checkScreen((link) => [
+        { name: 'Text', color: '#FFCC00', body: <><Tok>Amount</Tok> at <Tok>Merchant</Tok></> },
+        { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Text</Tok></> },
+        { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
+        { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
+      ]),
     ],
   },
 };
 
-const STEP_TITLES = ['Copy your link', 'Create the automation', 'Add the actions', 'Test it'];
-
 function Guide({ id, done, onBack, cards = 0 }) {
   const g = GUIDES[id];
+  const titles = ['Copy your link', ...g.screens.map((x) => x.title), 'Test it'];
   const [i, setI] = useState(0);
-  const last = i === STEP_TITLES.length - 1;
+  const last = i === titles.length - 1;
+  const multi = id === 'wallet';
   const copy = async () => {
     const ok = await copyText(g.link());
     toast(ok ? 'Link copied' : 'Could not copy. Long-press the link to copy it.', ok);
     if (ok && i === 0) setI(1);
   };
-  const multi = id === 'wallet';
   const finish = (another) => {
     const n = multi ? cards + 1 : 0;
     updateSettings(multi ? { [g.setting]: true, wallet_cards: n } : { [g.setting]: true });
@@ -174,8 +301,13 @@ function Guide({ id, done, onBack, cards = 0 }) {
     if (another) setI(1);
     else onBack();
   };
+  const screen = i > 0 && !last ? g.screens[i - 1] : null;
+  const top = useRef(null);
+  useEffect(() => {
+    top.current?.closest('.overflow-y-auto')?.scrollTo({ top: 0 });
+  }, [i]);
   return (
-    <div>
+    <div ref={top}>
       <button onClick={onBack} className="-ml-1 mb-2 flex min-h-[44px] items-center gap-0.5 px-1 text-[17px] text-accent">
         <ChevronLeft size={22} /> All options
       </button>
@@ -183,49 +315,33 @@ function Guide({ id, done, onBack, cards = 0 }) {
         <span className="flex h-10 w-10 items-center justify-center rounded-xl text-white" style={{ background: g.color }}><g.icon size={22} /></span>
         <div>
           <p className="text-[20px] font-semibold leading-tight">{g.title}</p>
-          <p className="text-[13px] text-secondary">Step {i + 1} of {STEP_TITLES.length}</p>
+          <p className="text-[13px] text-secondary">Step {i + 1} of {titles.length}</p>
         </div>
       </div>
       <div className="mb-3 flex gap-1 px-1" aria-hidden="true">
-        {STEP_TITLES.map((_, k) => <span key={k} className={`h-1 flex-1 rounded-full ${k <= i ? 'bg-accent' : 'bg-fill/20'}`} />)}
+        {titles.map((_, k) => <span key={k} className={`h-1 flex-1 rounded-full ${k <= i ? 'bg-accent' : 'bg-fill/20'}`} />)}
       </div>
       <section className="rounded-2xl bg-card p-4">
-        <h3 className="mb-1.5 text-[19px] font-semibold">{STEP_TITLES[i]}</h3>
+        <h3 className="mb-3 text-[19px] font-semibold">{titles[i]}</h3>
         {i === 0 && (
           <>
-            <p className="text-[16px] leading-relaxed">Shortcuts will send each {id === 'sms' ? 'bank SMS' : 'Apple Pay purchase'} to this link.</p>
-            <p className="my-3 select-all break-all rounded-lg bg-grouped p-2 font-mono text-[13px]">{g.link()}</p>
-            <Button onClick={copy} className="w-full"><Copy size={18} /> Copy link</Button>
-          </>
-        )}
-        {i === 1 && (
-          <>
             <p className="text-[16px] leading-relaxed">
-              In Shortcuts, open the <K>Automation</K> tab and tap <K>+</K> (or <K>New Automation</K>). {g.trigger}
+              You’ll build a small automation in Apple’s <K>Shortcuts</K> app (it’s already on your iPhone). It sends each {id === 'sms' ? 'bank SMS' : 'Apple Pay purchase'} to FlowBudget. Keep this screen open and switch back and forth as you go.
             </p>
-            <a href="shortcuts://" className="mt-3 flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[17px] font-semibold text-white active:opacity-60">
-              <ExternalLink size={18} /> Open Shortcuts
-            </a>
+            <p className="my-3 select-all break-all rounded-lg bg-grouped p-2 font-mono text-[13px]">{g.link()}</p>
+            <Button onClick={copy} className="w-full"><Copy size={18} /> Copy link and start</Button>
           </>
         )}
-        {i === 2 && (
-          <>
-            <p className="mb-3 text-[16px] leading-relaxed">Make yours look like this. Tap <K>Add Action</K> and search each name. Blue words are variables: tap the field, then pick them from the bar above the keyboard.</p>
-            <div className="space-y-2">
-              {g.actions(g.link()).map((a, k) => (
-                <ActionBlock key={a.name} n={k + 1} name={a.name} color={a.color}>{a.body}</ActionBlock>
-              ))}
-            </div>
-            <p className="mt-3 text-[13px] text-secondary">In the URL action, long-press and tap <K>Paste</K> to drop in your copied link, then add the variable at the end.{multi && ' Adding another card? The actions are exactly the same every time.'}</p>
-            <Button variant="tinted" onClick={copy} className="mt-2 w-full"><Copy size={18} /> Copy link again</Button>
-          </>
-        )}
+        {screen && screen.body({ copy, link: g.link() })}
         {last && (
           <>
-            <p className="text-[16px] leading-relaxed">Tap <K>Done</K> in Shortcuts, come back here and tap <K>Test</K>. A sample purchase should appear in your Inbox.</p>
-            <div className="mt-3 grid gap-2">
+            <Taps>
+              <T n="✓">Back in FlowBudget, tap <K>Test</K>. A sample purchase should appear in your Inbox.</T>
+              <T n="✓">Then {multi ? 'pay for something small with that card to try it for real' : 'wait for your next bank SMS'}.</T>
+            </Taps>
+            <div className="mt-4 grid gap-2">
               <Button variant="tinted" onClick={() => (window.location.href = g.test())}><LinkIcon size={18} /> Test</Button>
-              <Button onClick={() => finish(false)}><CircleCheck size={18} /> {multi ? 'It works, finish' : done ? 'Done' : 'It works, finish'}</Button>
+              <Button onClick={() => finish(false)}><CircleCheck size={18} /> {!multi && done ? 'Done' : 'It works, finish'}</Button>
               {multi && <Button variant="gray" onClick={() => finish(true)}>It works, add another card</Button>}
             </div>
           </>
