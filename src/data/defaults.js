@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS = {
   samples_cleared: false,
   autolog_sms: false,
   autolog_wallet: false,
+  wallet_cards: 0,
 };
 
 const ago = (days, h, m) => {

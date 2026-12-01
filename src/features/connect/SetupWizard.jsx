@@ -143,7 +143,7 @@ const GUIDES = {
     test: () => `${magicWalletLink()}${encodeURIComponent('R52.00 at Vida e Caffe')}`,
     trigger: (
       <>
-        Tap <K>Wallet</K> (on older iPhones it is called <K>Transaction</K>). Choose your cards, pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.
+        Tap <K>Wallet</K> (on older iPhones it is called <K>Transaction</K>). Choose <K>one card</K> (each card gets its own automation), pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.
       </>
     ),
     actions: (link) => [
@@ -157,7 +157,7 @@ const GUIDES = {
 
 const STEP_TITLES = ['Copy your link', 'Create the automation', 'Add the actions', 'Test it'];
 
-function Guide({ id, done, onBack }) {
+function Guide({ id, done, onBack, cards = 0 }) {
   const g = GUIDES[id];
   const [i, setI] = useState(0);
   const last = i === STEP_TITLES.length - 1;
@@ -166,10 +166,13 @@ function Guide({ id, done, onBack }) {
     toast(ok ? 'Link copied' : 'Could not copy. Long-press the link to copy it.', ok);
     if (ok && i === 0) setI(1);
   };
-  const finish = () => {
-    updateSettings({ [g.setting]: true });
-    toast(`${g.title} auto-logging is on`);
-    onBack();
+  const multi = id === 'wallet';
+  const finish = (another) => {
+    const n = multi ? cards + 1 : 0;
+    updateSettings(multi ? { [g.setting]: true, wallet_cards: n } : { [g.setting]: true });
+    toast(multi ? `Card ${n} is set up` : `${g.title} auto-logging is on`);
+    if (another) setI(1);
+    else onBack();
   };
   return (
     <div>
@@ -213,7 +216,7 @@ function Guide({ id, done, onBack }) {
                 <ActionBlock key={a.name} n={k + 1} name={a.name} color={a.color}>{a.body}</ActionBlock>
               ))}
             </div>
-            <p className="mt-3 text-[13px] text-secondary">In the URL action, long-press and tap <K>Paste</K> to drop in your copied link, then add the variable at the end.</p>
+            <p className="mt-3 text-[13px] text-secondary">In the URL action, long-press and tap <K>Paste</K> to drop in your copied link, then add the variable at the end.{multi && ' Adding another card? The actions are exactly the same every time.'}</p>
             <Button variant="tinted" onClick={copy} className="mt-2 w-full"><Copy size={18} /> Copy link again</Button>
           </>
         )}
@@ -222,7 +225,8 @@ function Guide({ id, done, onBack }) {
             <p className="text-[16px] leading-relaxed">Tap <K>Done</K> in Shortcuts, come back here and tap <K>Test</K>. A sample purchase should appear in your Inbox.</p>
             <div className="mt-3 grid gap-2">
               <Button variant="tinted" onClick={() => (window.location.href = g.test())}><LinkIcon size={18} /> Test</Button>
-              <Button onClick={finish}><CircleCheck size={18} /> {done ? 'Done' : 'It works, finish'}</Button>
+              <Button onClick={() => finish(false)}><CircleCheck size={18} /> {multi ? 'It works, finish' : done ? 'Done' : 'It works, finish'}</Button>
+              {multi && <Button variant="gray" onClick={() => finish(true)}>It works, add another card</Button>}
             </div>
           </>
         )}
@@ -262,7 +266,7 @@ export default function SetupWizard({ open, onClose, settings = {} }) {
   return (
     <BottomSheet open={open} onClose={close} title="Auto-logging" tall>
       {guide ? (
-        <Guide id={guide} done={!!settings[GUIDES[guide].setting]} onBack={() => setGuide(null)} />
+        <Guide id={guide} done={!!settings[GUIDES[guide].setting]} cards={settings.wallet_cards || 0} onBack={() => setGuide(null)} />
       ) : (
         <>
           <p className="mb-4 px-1 text-[15px] text-secondary">
@@ -270,7 +274,7 @@ export default function SetupWizard({ open, onClose, settings = {} }) {
           </p>
           <div className="mb-5 space-y-2">
             <OptionTile g={GUIDES.sms} done={settings.autolog_sms} onClick={() => setGuide('sms')} sub="Card swipes, online and debit orders, from your bank’s SMS" />
-            <OptionTile g={GUIDES.wallet} done={settings.autolog_wallet} onClick={() => setGuide('wallet')} sub="Every tap-to-pay with your iPhone" />
+            <OptionTile g={GUIDES.wallet} done={settings.autolog_wallet} onClick={() => setGuide('wallet')} sub={settings.wallet_cards ? `${settings.wallet_cards} card${settings.wallet_cards === 1 ? '' : 's'} set up · tap to add another` : 'Every tap-to-pay. One quick automation per card'} />
           </div>
           <p className="mb-5 px-1 text-[13px] text-secondary">Set up both? One purchase can send an Apple Pay alert and a bank SMS. FlowBudget merges them when the amount matches within 5 minutes.</p>
 
