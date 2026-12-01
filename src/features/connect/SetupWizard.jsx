@@ -97,6 +97,24 @@ export function Simulator() {
 const SAMPLE_SMS = 'FNB :-) R437.85 paid from Cheq a/c..4821 @ Pick n Pay Rosebank.';
 
 /** The two automations, one short screen per step. */
+/** A variable token, drawn like the blue pills in the Shortcuts editor. */
+const Tok = ({ children }) => <span className="mx-0.5 inline-block rounded-md bg-accent/15 px-1.5 py-0.5 text-[13px] font-medium text-accent">{children}</span>;
+
+/** A picture of one finished Shortcuts action, so you can match it by eye. */
+function ActionBlock({ n, name, color, children }) {
+  return (
+    <div className="flex gap-3 rounded-xl bg-grouped p-3">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[13px] font-semibold text-white" style={{ background: color }}>{n}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-semibold">{name}</p>
+        <p className="mt-0.5 break-all text-[15px] leading-relaxed">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+const shortLink = (l) => l.replace(/^https?:\/\//, '');
+
 const GUIDES = {
   sms: {
     title: 'Bank SMS',
@@ -105,13 +123,15 @@ const GUIDES = {
     setting: 'autolog_sms',
     link: magicSmsLink,
     test: () => `${magicSmsLink()}${encodeURIComponent(SAMPLE_SMS)}`,
-    steps: [
-      { title: 'Copy your link', body: <>This tells Shortcuts where to send each bank SMS.</>, copy: true },
-      { title: 'Start a new automation', body: <>Open Shortcuts, tap <K>Automation</K> at the bottom, then <K>+</K>.</>, open: true },
-      { title: 'Pick your bank', body: <>Tap <K>Message</K>, then <K>Sender</K>, and choose your bank (e.g. FNB). Pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.</> },
-      { title: 'Add “URL Encode”', body: <>Search for <K>URL Encode</K> and add it. Tap its blue input and choose <V>Shortcut Input</V>.</> },
-      { title: 'Add “URL”', body: <>Add <K>URL</K>, long-press the box and tap <K>Paste</K>. Then tap at the very end and pick <V>URL Encoded Text</V>.</>, copy: true },
-      { title: 'Add “Open URLs” and finish', body: <>Add <K>Open URLs</K> and tap <K>Done</K>. Then come back here and tap <K>Test</K>.</>, last: true },
+    trigger: (
+      <>
+        Tap <K>Message</K>. Under <K>Sender</K>, choose your bank (e.g. FNB). Pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.
+      </>
+    ),
+    actions: (link) => [
+      { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Shortcut Input</Tok></> },
+      { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
+      { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
     ],
   },
   wallet: {
@@ -121,22 +141,26 @@ const GUIDES = {
     setting: 'autolog_wallet',
     link: magicWalletLink,
     test: () => `${magicWalletLink()}${encodeURIComponent('R52.00 at Vida e Caffe')}`,
-    steps: [
-      { title: 'Copy your link', body: <>This tells Shortcuts where to send each Apple Pay purchase.</>, copy: true },
-      { title: 'Start a new automation', body: <>Open Shortcuts, tap <K>Automation</K> at the bottom, then <K>+</K>.</>, open: true },
-      { title: 'Pick your cards', body: <>Tap <K>Transaction</K>, select your cards, pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.</> },
-      { title: 'Add “Text”', body: <>Add the <K>Text</K> action. In its box pick <V>Shortcut Input</V> → <V>Amount</V>, type the word <K>at</K> with a space on each side, then pick <V>Shortcut Input</V> → <V>Merchant</V>.</>, example: 'R52.00 at Vida e Caffe' },
-      { title: 'Add “URL Encode”', body: <>Add <K>URL Encode</K>. It picks up the Text automatically, nothing to change.</> },
-      { title: 'Add “URL”', body: <>Add <K>URL</K>, long-press the box and tap <K>Paste</K>. Then tap at the very end and pick <V>URL Encoded Text</V>.</>, copy: true },
-      { title: 'Add “Open URLs” and finish', body: <>Add <K>Open URLs</K> and tap <K>Done</K>. Then come back here and tap <K>Test</K>.</>, last: true },
+    trigger: (
+      <>
+        Tap <K>Wallet</K> (on older iPhones it is called <K>Transaction</K>). Choose your cards, pick <K>Run Immediately</K>, tap <K>Next</K>, then <K>New Blank Automation</K>.
+      </>
+    ),
+    actions: (link) => [
+      { name: 'Text', color: '#FFCC00', body: <><Tok>Amount</Tok> at <Tok>Merchant</Tok></> },
+      { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Text</Tok></> },
+      { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
+      { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
     ],
   },
 };
 
+const STEP_TITLES = ['Copy your link', 'Create the automation', 'Add the actions', 'Test it'];
+
 function Guide({ id, done, onBack }) {
   const g = GUIDES[id];
   const [i, setI] = useState(0);
-  const step = g.steps[i];
+  const last = i === STEP_TITLES.length - 1;
   const copy = async () => {
     const ok = await copyText(g.link());
     toast(ok ? 'Link copied' : 'Could not copy. Long-press the link to copy it.', ok);
@@ -156,39 +180,57 @@ function Guide({ id, done, onBack }) {
         <span className="flex h-10 w-10 items-center justify-center rounded-xl text-white" style={{ background: g.color }}><g.icon size={22} /></span>
         <div>
           <p className="text-[20px] font-semibold leading-tight">{g.title}</p>
-          <p className="text-[13px] text-secondary">Step {i + 1} of {g.steps.length}</p>
+          <p className="text-[13px] text-secondary">Step {i + 1} of {STEP_TITLES.length}</p>
         </div>
       </div>
       <div className="mb-3 flex gap-1 px-1" aria-hidden="true">
-        {g.steps.map((_, k) => <span key={k} className={`h-1 flex-1 rounded-full ${k <= i ? 'bg-accent' : 'bg-fill/20'}`} />)}
+        {STEP_TITLES.map((_, k) => <span key={k} className={`h-1 flex-1 rounded-full ${k <= i ? 'bg-accent' : 'bg-fill/20'}`} />)}
       </div>
       <section className="rounded-2xl bg-card p-4">
-        <h3 className="mb-1.5 text-[19px] font-semibold">{step.title}</h3>
-        <p className="text-[16px] leading-relaxed">{step.body}</p>
-        {step.example && <p className="mt-2 text-[13px] text-secondary">It should read like: <span className="font-mono">{step.example}</span></p>}
-        {step.copy && (
-          <div className="mt-3">
-            <p className="mb-2 select-all break-all rounded-lg bg-grouped p-2 font-mono text-[13px]">{g.link()}</p>
-            <Button onClick={copy} variant={i === 0 ? 'primary' : 'tinted'} className="w-full"><Copy size={18} /> Copy link</Button>
-          </div>
+        <h3 className="mb-1.5 text-[19px] font-semibold">{STEP_TITLES[i]}</h3>
+        {i === 0 && (
+          <>
+            <p className="text-[16px] leading-relaxed">Shortcuts will send each {id === 'sms' ? 'bank SMS' : 'Apple Pay purchase'} to this link.</p>
+            <p className="my-3 select-all break-all rounded-lg bg-grouped p-2 font-mono text-[13px]">{g.link()}</p>
+            <Button onClick={copy} className="w-full"><Copy size={18} /> Copy link</Button>
+          </>
         )}
-        {step.open && (
-          <a href="shortcuts://" className="mt-3 flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[17px] font-semibold text-white active:opacity-60">
-            <ExternalLink size={18} /> Open Shortcuts
-          </a>
+        {i === 1 && (
+          <>
+            <p className="text-[16px] leading-relaxed">
+              In Shortcuts, open the <K>Automation</K> tab and tap <K>+</K> (or <K>New Automation</K>). {g.trigger}
+            </p>
+            <a href="shortcuts://" className="mt-3 flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[17px] font-semibold text-white active:opacity-60">
+              <ExternalLink size={18} /> Open Shortcuts
+            </a>
+          </>
         )}
-        {step.last && (
-          <div className="mt-3 grid gap-2">
-            <Button variant="tinted" onClick={() => (window.location.href = g.test())}><LinkIcon size={18} /> Test</Button>
-            <Button onClick={finish}><CircleCheck size={18} /> {done ? 'Done' : 'It works, finish'}</Button>
-          </div>
+        {i === 2 && (
+          <>
+            <p className="mb-3 text-[16px] leading-relaxed">Make yours look like this. Tap <K>Add Action</K> and search each name. Blue words are variables: tap the field, then pick them from the bar above the keyboard.</p>
+            <div className="space-y-2">
+              {g.actions(g.link()).map((a, k) => (
+                <ActionBlock key={a.name} n={k + 1} name={a.name} color={a.color}>{a.body}</ActionBlock>
+              ))}
+            </div>
+            <p className="mt-3 text-[13px] text-secondary">In the URL action, long-press and tap <K>Paste</K> to drop in your copied link, then add the variable at the end.</p>
+            <Button variant="tinted" onClick={copy} className="mt-2 w-full"><Copy size={18} /> Copy link again</Button>
+          </>
+        )}
+        {last && (
+          <>
+            <p className="text-[16px] leading-relaxed">Tap <K>Done</K> in Shortcuts, come back here and tap <K>Test</K>. A sample purchase should appear in your Inbox.</p>
+            <div className="mt-3 grid gap-2">
+              <Button variant="tinted" onClick={() => (window.location.href = g.test())}><LinkIcon size={18} /> Test</Button>
+              <Button onClick={finish}><CircleCheck size={18} /> {done ? 'Done' : 'It works, finish'}</Button>
+            </div>
+          </>
         )}
       </section>
       <div className="mt-3 flex gap-2">
         <Button variant="gray" className="flex-1" disabled={i === 0} onClick={() => setI(i - 1)}><ChevronLeft size={18} /> Back</Button>
-        {!step.last && <Button variant="gray" className="flex-1" onClick={() => setI(i + 1)}>Next <ChevronRight size={18} /></Button>}
+        {!last && <Button variant="gray" className="flex-1" onClick={() => setI(i + 1)}>Next <ChevronRight size={18} /></Button>}
       </div>
-      <p className="mt-3 px-1 text-[13px] text-secondary">Tip: switch between Shortcuts and FlowBudget as you go. This screen remembers your step while it stays open.</p>
     </div>
   );
 }
