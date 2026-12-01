@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, Trash2, ChevronDown } from 'lucide-react';
+import { Sparkles, Trash2, ChevronDown, Repeat } from 'lucide-react';
 import BottomSheet from './BottomSheet.jsx';
-import { Button, CategoryChip, Field, inputCls } from './ui.jsx';
+import { Button, CategoryChip, Field, Toggle, inputCls } from './ui.jsx';
 import { SOURCE_META } from './TxRow.jsx';
 import { money, pct, shortDateTime, toLocalInput } from '../utils/format.js';
-import { updateTransaction } from '../data/store.js';
+import { updateTransaction, setRepeat, useStore } from '../data/store.js';
 import { deleteWithUndo } from '../data/deleteWithUndo.js';
 import { toast } from './Toast.jsx';
 
@@ -16,6 +16,8 @@ export default function TxSheet({ tx, categories, currency, mode = 'label', onCl
   const [merchant, setMerchant] = useState('');
   const [when, setWhen] = useState('');
   const [showRaw, setShowRaw] = useState(false);
+  const live = useStore((s) => (tx ? s.transactions.find((t) => t.id === tx.id) : null));
+  const repeating = !!live?.recurring_id;
 
   useEffect(() => {
     if (!tx) return;
@@ -97,6 +99,14 @@ export default function TxSheet({ tx, categories, currency, mode = 'label', onCl
             </Field>
           </>
         )}
+        <div className="flex min-h-[52px] items-center gap-3 rounded-xl bg-card px-3.5">
+          <Repeat size={19} className="text-accent" />
+          <span className="flex-1">
+            <span className="block text-[17px]">Repeats every month</span>
+            <span className="block text-[13px] text-secondary">For subscriptions and debit orders</span>
+          </span>
+          <Toggle label="Repeats every month" checked={repeating} onChange={(v) => { setRepeat(tx.id, v); toast(v ? `${tx.merchant} will be logged on day ${new Date(tx.occurred_at).getDate()} of each month` : 'Stopped repeating'); }} />
+        </div>
         <Field label="Note">
           <input className={inputCls} placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>

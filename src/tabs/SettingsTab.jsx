@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check, ChevronRight } from 'lucide-react';
+import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check, ChevronRight, Repeat } from 'lucide-react';
 import { LargeTitle, Section, Row, Toggle, Button, CategoryIcon, Field, inputCls } from '../components/ui.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
 import SetupWizard from '../features/connect/SetupWizard.jsx';
@@ -7,7 +7,7 @@ import { CATEGORY_ICONS } from '../components/icons.js';
 import { IOS_COLORS } from '../data/defaults.js';
 import { CURRENCIES, money } from '../utils/format.js';
 import { modelStats } from '../ml/naiveBayesClassifier.js';
-import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData } from '../data/store.js';
+import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData, stopRepeat } from '../data/store.js';
 import { seedTransactions } from '../data/defaults.js';
 import { toast } from '../components/Toast.jsx';
 
@@ -140,6 +140,12 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
             </span>
             <ChevronRight size={18} className="shrink-0 text-tertiary" />
           </button>
+        </Section>
+
+        <Section title="Repeats every month" footer={(state.recurring || []).length ? 'These log themselves on their day each month. Tap one to stop it.' : 'Subscriptions and debit orders: open any entry and switch on “Repeats every month”, or add one with +.'}>
+          {(state.recurring || []).map((r, i, all) => (
+            <Row key={r.id} icon={Repeat} iconBg="#5856D6" title={r.merchant} subtitle={`${money(r.amount, cur)} · next ${new Date(r.next_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}`} value="Stop" onClick={() => { stopRepeat(r.id); toast(`${r.merchant} stopped repeating`); }} chevron={false} last={i === all.length - 1} />
+          ))}
         </Section>
 
         <Section title="Categories & budgets" footer="Budget bars turn amber at 80% and red at 100%.">

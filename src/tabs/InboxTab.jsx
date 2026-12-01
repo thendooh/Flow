@@ -42,7 +42,7 @@ export default function InboxTab({ state, goConnect }) {
       <div className="px-4 pb-1 pt-1">
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={pasteNow}><ClipboardPaste size={20} /> Paste SMS</Button>
-          <Button variant="tinted" onClick={() => setAdding('cash')}><Plus size={20} /> Add cash</Button>
+          <Button variant="tinted" onClick={() => setAdding('cash')}><Plus size={20} /> Add</Button>
         </div>
         <p className="mt-2 px-1 text-center text-[13px] text-secondary">Bank SMS log themselves once auto-logging is set up. Or copy one and tap Paste SMS.</p>
       </div>

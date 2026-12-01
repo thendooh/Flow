@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Inbox, ChartPie, List, Settings } from 'lucide-react';
-import { useStore } from './data/store.js';
+import { useStore, runRecurring } from './data/store.js';
 import InboxTab from './tabs/InboxTab.jsx';
 import OverviewTab from './tabs/OverviewTab.jsx';
 import TransactionsTab from './tabs/TransactionsTab.jsx';
@@ -39,6 +39,11 @@ export default function App() {
   }, [appearance]);
 
   useEffect(() => {
+    const logRepeats = () => {
+      const n = runRecurring();
+      if (n) toast(`Logged ${n} monthly repeat${n === 1 ? '' : 's'}`);
+    };
+    logRepeats();
     const r = handleLaunchIntake();
     if (r) {
       toast(r.message, r.ok);
@@ -47,6 +52,7 @@ export default function App() {
     const onVisible = () => {
       // Shortcuts may re-open the already running web app with a new ?sms= link
       if (document.visibilityState !== 'visible') return;
+      logRepeats();
       const again = handleLaunchIntake();
       if (again) {
         toast(again.message, again.ok);

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, MessageSquare, Wallet, Share, Banknote, Sparkles, Trash2 } from 'lucide-react';
+import { Check, MessageSquare, Wallet, Share, Banknote, Sparkles, Trash2, Repeat } from 'lucide-react';
 import { CategoryIcon } from './ui.jsx';
 import { money, timeLabel, shortDateTime, pct } from '../utils/format.js';
 
@@ -7,7 +7,8 @@ export const SOURCE_META = {
   sms: { label: 'Bank SMS', icon: MessageSquare },
   wallet: { label: 'Apple Pay', icon: Wallet },
   share: { label: 'Shared', icon: Share },
-  manual: { label: 'Cash / manual', icon: Banknote },
+  manual: { label: 'Added by hand', icon: Banknote },
+  recurring: { label: 'Repeats monthly', icon: Repeat },
 };
 
 const TRIGGER = 96;

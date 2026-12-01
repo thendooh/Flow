@@ -69,7 +69,7 @@ function initialState() {
   const settings = { ...DEFAULT_SETTINGS, ml_model_state: createSeededModel(), samples_cleared: true };
   const categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
   // Starts empty: the person adds their own spending.
-  return { version: 1, transactions: [], categories, settings };
+  return { version: 1, transactions: [], categories, settings, recurring: [] };
 }
 
 /** Sample entries built like real ones (used by "Load sample data"). */
@@ -286,10 +286,62 @@ export function importBackup(data) {
   if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories) || !data.settings) throw new Error('This file is not a FlowBudget backup.');
   const settings = { ...DEFAULT_SETTINGS, ...data.settings };
   if (!settings.ml_model_state || !settings.ml_model_state.salt) settings.ml_model_state = createSeededModel();
-  set({ version: 1, transactions: data.transactions, categories: data.categories, settings });
+  set({ version: 1, transactions: data.transactions, categories: data.categories, settings, recurring: Array.isArray(data.recurring) ? data.recurring : [] });
 }
 
 export function eraseAll() {
   const s = getState();
   set({ ...initialState(), settings: { ...initialState().settings, appearance: s.settings.appearance } });
+}
+
+// ---------------- repeating entries (subscriptions, debit orders) ----------------
+
+/** Same day next month; clamps to the month's last day (31 Jan -> 28/29 Feb). */
+export function addMonth(iso, day) {
+  const d = new Date(iso);
+  const target = day || d.getDate();
+  const n = new Date(d.getFullYear(), d.getMonth() + 1, 1, d.getHours(), d.getMinutes());
+  const last = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate();
+  n.setDate(Math.min(target, last));
+  return n.toISOString();
+}
+
+/** Turn monthly repeat on/off for an entry. The next copy appears on the same day next month. */
+export function setRepeat(id, on) {
+  const s = getState();
+  const tx = s.transactions.find((t) => t.id === id);
+  if (!tx) return;
+  let recurring = (s.recurring || []).filter((r) => r.id !== tx.recurring_id);
+  let transactions = s.transactions;
+  if (on) {
+    const day = new Date(tx.occurred_at).getDate();
+    const rule = { id: uuid(), merchant: tx.merchant, amount: tx.amount, category: tx.category, account_label: tx.account_label, day, next_at: addMonth(tx.occurred_at, day) };
+    recurring = [...recurring, rule];
+    transactions = transactions.map((t) => (t.id === id ? { ...t, recurring_id: rule.id } : t));
+  } else {
+    transactions = transactions.map((t) => (t.recurring_id && t.recurring_id === tx.recurring_id ? { ...t, recurring_id: null } : t));
+  }
+  set({ ...s, recurring, transactions });
+  runRecurring();
+}
+
+export function stopRepeat(ruleId) {
+  const s = getState();
+  set({ ...s, recurring: (s.recurring || []).filter((r) => r.id !== ruleId), transactions: s.transactions.map((t) => (t.recurring_id === ruleId ? { ...t, recurring_id: null } : t)) });
+}
+
+/** Logs every repeat that has come due since the app was last opened. Returns how many were added. */
+export function runRecurring(now = new Date()) {
+  let added = 0;
+  for (let guard = 0; guard < 500; guard++) {
+    const s = getState();
+    const due = (s.recurring || []).find((r) => new Date(r.next_at) <= now);
+    if (!due) break;
+    const r = addTransaction({ amount: due.amount, merchant: due.merchant, category: due.category, account_label: due.account_label, source: 'recurring', occurred_at: due.next_at });
+    const s2 = getState();
+    const transactions = r.tx ? s2.transactions.map((t) => (t.id === r.tx.id ? { ...t, recurring_id: due.id } : t)) : s2.transactions;
+    set({ ...s2, transactions, recurring: (s2.recurring || []).map((x) => (x.id === due.id ? { ...x, next_at: addMonth(due.next_at, due.day) } : x)) });
+    added++;
+  }
+  return added;
 }

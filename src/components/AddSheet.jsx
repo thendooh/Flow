@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Banknote, ClipboardPaste, PenLine } from 'lucide-react';
 import BottomSheet from './BottomSheet.jsx';
-import { Button, CategoryChip, Field, Row, Section, inputCls } from './ui.jsx';
-import { addTransaction } from '../data/store.js';
+import { Button, CategoryChip, Field, Row, Section, Toggle, inputCls } from './ui.jsx';
+import { addTransaction, setRepeat } from '../data/store.js';
 import { ingestText } from '../features/connect/intake.js';
 import { toLocalInput } from '../utils/format.js';
 import { toast } from './Toast.jsx';
@@ -21,6 +21,8 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
   const [cat, setCat] = useState(null);
   const [when, setWhen] = useState(toLocalInput(new Date().toISOString()));
   const [sms, setSms] = useState('');
+  const [repeat, setRepeatOn] = useState(false);
+  const [paidBy, setPaidBy] = useState('Card');
 
   const close = () => {
     setView('menu');
@@ -28,6 +30,8 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
     setMerchant('');
     setCat(null);
     setSms('');
+    setRepeatOn(false);
+    setPaidBy('Card');
     onClose();
   };
 
@@ -50,8 +54,10 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
   const saveCash = () => {
     const a = parseFloat(String(amount).replace(',', '.'));
     if (!(a > 0)) return toast('Enter an amount above zero.', false);
-    const r = addTransaction({ amount: a, merchant: merchant || 'Cash', category: cat, source: 'manual', account_label: 'Cash', occurred_at: new Date(when).toISOString(), raw_text: '' });
-    toast(r.status === 'merged' ? 'Already logged, merged the duplicate.' : `Added ${merchant || 'cash expense'}`);
+    if (!merchant.trim()) return toast('Enter where you paid, e.g. Netflix or Uber Eats.', false);
+    const r = addTransaction({ amount: a, merchant, category: cat, source: 'manual', account_label: paidBy, occurred_at: new Date(when).toISOString(), raw_text: '' });
+    if (r.status === 'added' && repeat) setRepeat(r.tx.id, true);
+    toast(r.status === 'merged' ? 'Already logged, merged the duplicate.' : repeat ? `Added ${merchant}. It repeats monthly.` : `Added ${merchant}`);
     close();
   };
 
@@ -62,11 +68,11 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
   };
 
   return (
-    <BottomSheet open={open} onClose={close} title={view === 'cash' ? 'Cash expense' : view === 'sms' ? 'Paste bank SMS' : 'Add spending'}>
+    <BottomSheet open={open} onClose={close} title={view === 'cash' ? 'Add spending' : view === 'sms' ? 'Paste bank SMS' : 'Add spending'}>
       {view === 'menu' && (
         <Section>
           <Row icon={ClipboardPaste} iconBg="#007AFF" title="Paste Bank SMS" subtitle="1 tap: reads the SMS you just copied" onClick={paste} />
-          <Row icon={Banknote} iconBg="#34C759" title="Cash expense" subtitle="Type amount and where" onClick={() => setView('cash')} />
+          <Row icon={Banknote} iconBg="#34C759" title="Add it yourself" subtitle="Online orders, subscriptions or cash" onClick={() => setView('cash')} />
           <Row icon={PenLine} iconBg="#8E8E93" title="Type or paste SMS text" subtitle="If clipboard access is blocked" onClick={() => setView('sms')} last />
         </Section>
       )}
@@ -76,18 +82,32 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
             <input className={`${inputCls} text-[22px] font-semibold`} inputMode="decimal" placeholder="0.00" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
           <Field label="Where">
-            <input className={inputCls} placeholder="e.g. Taxi rank, Spaza shop" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
+            <input className={inputCls} placeholder="e.g. Uber Eats, Netflix, Taxi" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
           </Field>
           <Field label="When">
             <input className={inputCls} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           </Field>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-fill/10 p-1" role="radiogroup" aria-label="Paid with">
+            {['Card', 'Cash'].map((m) => (
+              <button key={m} role="radio" aria-checked={paidBy === m} onClick={() => setPaidBy(m)} className={`min-h-[40px] rounded-lg text-[15px] ${paidBy === m ? 'bg-card font-medium shadow-sm' : 'text-secondary'}`}>
+                {m}
+              </button>
+            ))}
+          </div>
+          <div className="flex min-h-[52px] items-center gap-3 rounded-xl bg-card px-3.5">
+            <span className="flex-1">
+              <span className="block text-[17px]">Repeats every month</span>
+              <span className="block text-[13px] text-secondary">Logs itself on this day each month</span>
+            </span>
+            <Toggle label="Repeats every month" checked={repeat} onChange={setRepeatOn} />
+          </div>
           <p className="px-1 pt-1 text-[13px] text-secondary">Category (optional, Smart Label will guess)</p>
           <div className="flex flex-wrap gap-2">
             {categories.map((c) => (
               <CategoryChip key={c.id} category={c} selected={cat === c.name} onClick={() => setCat(cat === c.name ? null : c.name)} />
             ))}
           </div>
-          <Button onClick={saveCash} className="mt-2 w-full">Add expense</Button>
+          <Button onClick={saveCash} className="mt-2 w-full">Add</Button>
         </div>
       )}
       {view === 'sms' && (
