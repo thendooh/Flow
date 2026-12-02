@@ -63,3 +63,12 @@ test('Apple Pay Shortcuts text "<amount> at <merchant>"', async () => {
   assert.equal(pa(m[1]), 1249.5);
   assert.equal(m[2], 'Woolworths at Mall');
 });
+
+test('Apple Pay ?pay= text tolerates a missing space before "at" and NBSP in the amount', async () => {
+  globalThis.localStorage ??= { _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } };
+  const { ingestPay } = await import('../src/features/connect/intake.js');
+  const r = ingestPay('R 250,98at Dis-Chem Douglasdale');
+  assert.equal(r.ok, true);
+  assert.equal(r.tx.amount, 250.98);
+  assert.equal(r.tx.merchant, 'Dis-Chem Douglasdale');
+});

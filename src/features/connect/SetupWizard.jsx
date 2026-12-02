@@ -173,6 +173,7 @@ const urlScreen = (n, prev) => ({
         <T n={n + 3}>Keep the cursor at the very end. In the row of blue buttons above the keyboard, tap <Tok>{prev}</Tok>.</T>
         <T n={n + 4}><SearchAdd name="Open URLs" /></T>
         <T n={n + 5}>Tap <K>Done</K> in the top-right corner.</T>
+        <Note warn><b>It must be one link.</b> If <Tok>{prev}</Tok> lands in its own slot (an empty gap between it and the link), delete that slot and add it again right after <K>?pay=</K> in the same box. Otherwise a real tap says <i>Invalid URL</i>.</Note>
         <Note warn><b>Don’t test it with the ▶ button.</b> Nothing was bought, so Amount and Merchant are empty and Shortcuts says <i>Invalid URL</i>. Test with a real tap instead.</Note>
       </Taps>
       <Button onClick={copy} className="mt-4 w-full"><Copy size={18} /> Copy link</Button>
