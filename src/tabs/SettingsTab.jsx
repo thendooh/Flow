@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check, ChevronRight, Repeat } from 'lucide-react';
+import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check, ChevronRight, Repeat, RefreshCw } from 'lucide-react';
 import { LargeTitle, Section, Row, Toggle, Button, CategoryIcon, Field, inputCls } from '../components/ui.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
 import SetupWizard from '../features/connect/SetupWizard.jsx';
@@ -10,6 +10,7 @@ import { modelStats } from '../ml/naiveBayesClassifier.js';
 import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData, stopRepeat } from '../data/store.js';
 import { seedTransactions } from '../data/defaults.js';
 import { toast } from '../components/Toast.jsx';
+import { checkForUpdate, applyUpdate, buildLabel } from '../utils/updates.js';
 
 async function saveFile(name, content, type) {
   const blob = new Blob([content], { type });
@@ -203,6 +204,9 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
           )}
           <Row icon={Trash2} iconBg="#FF3B30" title="Erase all data" danger onClick={() => setSheet('erase')} chevron={false} last />
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={restore} />
+        </Section>
+        <Section title="App" footer="FlowBudget checks for a new version each time you open it. You can also swipe down from the top of any screen. Updating never touches your entries.">
+          <Row icon={RefreshCw} iconBg="#007AFF" title="Check for updates" subtitle={`This version: ${buildLabel()}`} onClick={async () => { toast('Checking…'); const b = await checkForUpdate(); if (b) applyUpdate(); else toast(navigator.onLine ? 'You have the latest version' : 'You are offline. Try again later.', navigator.onLine); }} chevron={false} last />
         </Section>
         <p className="pb-4 text-center text-[13px] text-secondary">FlowBudget · local-first · no cloud, no accounts</p>
       </div>

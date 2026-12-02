@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Inbox, ChartPie, List, Settings } from 'lucide-react';
+import { Inbox, ChartPie, List, Settings, RefreshCw } from 'lucide-react';
 import { useStore, runRecurring } from './data/store.js';
 import InboxTab from './tabs/InboxTab.jsx';
 import OverviewTab from './tabs/OverviewTab.jsx';
 import TransactionsTab from './tabs/TransactionsTab.jsx';
 import SettingsTab from './tabs/SettingsTab.jsx';
 import ToastHost, { toast } from './components/Toast.jsx';
+import PullToRefresh from './components/PullToRefresh.jsx';
 import { handleLaunchIntake } from './features/connect/intake.js';
+import { checkForUpdate, applyUpdate } from './utils/updates.js';
 
 const TABS = [
   { id: 'inbox', label: 'Inbox', icon: Inbox },
@@ -29,6 +31,7 @@ export default function App() {
   const state = useStore();
   const [tab, setTab] = useState(initialTab);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
   const unread = state.transactions.filter((t) => t.status === 'unlabeled').length;
   const appearance = state.settings.appearance || 'light';
   useEffect(() => {
@@ -43,6 +46,16 @@ export default function App() {
       const n = runRecurring();
       if (n) toast(`Logged ${n} monthly repeat${n === 1 ? '' : 's'}`);
     };
+    const lookForUpdate = () => checkForUpdate().then((b) => b && setUpdateReady(true));
+    lookForUpdate();
+    try {
+      if (new URLSearchParams(window.location.search).has('updated')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+        toast('FlowBudget is up to date');
+      }
+    } catch {
+      /* ignore */
+    }
     logRepeats();
     const r = handleLaunchIntake();
     if (r) {
@@ -52,6 +65,7 @@ export default function App() {
     const onVisible = () => {
       // Shortcuts may re-open the already running web app with a new ?sms= link
       if (document.visibilityState !== 'visible') return;
+      lookForUpdate();
       logRepeats();
       const again = handleLaunchIntake();
       if (again) {
@@ -77,6 +91,12 @@ export default function App() {
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-lg overflow-x-hidden bg-grouped">
       <ToastHost />
+      <PullToRefresh onRefresh={applyUpdate} />
+      {updateReady && (
+        <button onClick={applyUpdate} className="pt-safe sticky top-0 z-40 flex w-full items-center justify-center gap-2 bg-accent px-4 py-2.5 text-[15px] font-medium text-white">
+          <RefreshCw size={17} /> New version ready. Tap to update.
+        </button>
+      )}
       <main>
         {tab === 'inbox' && <InboxTab state={state} goConnect={() => { setTab('settings'); setWizardOpen(true); }} />}
         {tab === 'overview' && <OverviewTab state={state} />}

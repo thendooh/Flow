@@ -12,6 +12,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 // Offline support from the Home Screen (relative path works in any GitHub Pages subfolder).
 if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {});
   });
 }
