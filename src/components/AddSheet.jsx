@@ -55,7 +55,7 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
     const a = parseFloat(String(amount).replace(',', '.'));
     if (!(a > 0)) return toast('Enter an amount above zero.', false);
     if (!merchant.trim()) return toast('Enter where you paid, e.g. Netflix or Uber Eats.', false);
-    const r = addTransaction({ amount: a, merchant, category: cat, source: 'manual', account_label: paidBy, occurred_at: new Date(when).toISOString(), raw_text: '' });
+    const r = addTransaction({ amount: a, merchant, category: cat, source: 'manual', account_label: paidBy, occurred_at: (isNaN(new Date(when)) ? new Date() : new Date(when)).toISOString(), raw_text: '' });
     if (r.status === 'added' && repeat) setRepeat(r.tx.id, true);
     toast(r.status === 'merged' ? 'Already logged, merged the duplicate.' : repeat ? `Added ${merchant}. It repeats monthly.` : `Added ${merchant}`);
     close();

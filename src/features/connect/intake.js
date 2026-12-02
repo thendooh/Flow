@@ -44,7 +44,8 @@ export function ingestAmountMerchant({ amount, merchant, source = 'wallet', acco
 /** "R 1 249,50 at Woolworths Food" (built by the Shortcuts Text action) -> wallet purchase. */
 export function ingestPay(text) {
   const raw = String(text || '').trim();
-  const m = /^(.*?)\s+at\s+(.+)$/is.exec(raw);
+  // Tolerates a missing space around "at" (e.g. "R 250,98at Dis-Chem") and non-breaking spaces.
+  const m = /^(.*?\d)\s*at\s+(.+)$/is.exec(raw.replace(/\u00a0/g, ' '));
   if (m && parseAmount(m[1])) return ingestAmountMerchant({ amount: m[1], merchant: m[2], source: 'wallet' });
   return ingestText(`Apple Pay: ${raw}`, 'wallet');
 }
