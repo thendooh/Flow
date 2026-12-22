@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
-import { Check, MessageSquare, Wallet, Share, Banknote, Sparkles, Trash2, Repeat } from 'lucide-react';
+import { Check, MessageSquare, Wallet, Share, Banknote, Sparkles, Trash2, Repeat, Mail, ScanText, Mic, FileSpreadsheet } from 'lucide-react';
 import { CategoryIcon } from './ui.jsx';
 import { money, timeLabel, shortDateTime, pct } from '../utils/format.js';
 
 export const SOURCE_META = {
   sms: { label: 'Bank SMS', icon: MessageSquare },
   wallet: { label: 'Apple Pay', icon: Wallet },
+  email: { label: 'Email / Receipt', icon: Mail },
+  ocr: { label: 'Screenshot', icon: ScanText },
+  quick: { label: 'Siri / Quick', icon: Mic },
+  statement: { label: 'Bank Statement', icon: FileSpreadsheet },
   share: { label: 'Shared', icon: Share },
   manual: { label: 'Added by hand', icon: Banknote },
   recurring: { label: 'Repeats monthly', icon: Repeat },
