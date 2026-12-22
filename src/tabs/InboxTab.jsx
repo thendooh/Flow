@@ -80,7 +80,7 @@ export default function InboxTab({ state, goConnect }) {
 
         <div className="flex items-center justify-center gap-4 pt-0.5 text-[13px] font-medium text-accent">
           <button onClick={() => setStmtOpen(true)} className="inline-flex min-h-[32px] items-center gap-1 active:opacity-60">
-            <FileSpreadsheet size={14} /> Import CSV / OFX
+            <FileSpreadsheet size={14} /> Import PDF / CSV
           </button>
           <span className="text-separator">|</span>
           <button onClick={goConnect} className="inline-flex min-h-[32px] items-center gap-1 active:opacity-60">

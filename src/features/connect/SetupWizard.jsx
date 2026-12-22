@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Share, SquarePlus, Copy, Check, MessageSquare, Wallet, Zap, Link as LinkIcon,
   ClipboardPaste, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, CircleCheck,
-  Mail, Mic, ScanText, FileSpreadsheet, ShieldCheck,
+  Mail, Mic, ScanText, FileSpreadsheet, FileText, ShieldCheck,
 } from 'lucide-react';
 import BottomSheet from '../../components/BottomSheet.jsx';
 import StatementImportSheet from '../../components/StatementImportSheet.jsx';
 import { Button } from '../../components/ui.jsx';
 import { updateSettings } from '../../data/store.js';
 import { toast } from '../../components/Toast.jsx';
+import { SAMPLE_SA_PDF_LINES } from '../../parser/statementParser.js';
 import {
   appBaseUrl,
   ingestEmail,
@@ -20,6 +21,7 @@ import {
   magicOcrLink,
   magicQuickLink,
   magicSmsLink,
+  magicStatementLink,
   magicWalletLink,
 } from './intake.js';
 import { SIM_PRESETS } from './presets.js';
@@ -418,6 +420,51 @@ const GUIDES = {
       ]),
     ],
   },
+  statement: {
+    title: 'Share PDF Statement',
+    icon: FileText,
+    color: '#00C7BE',
+    setting: 'autolog_statement',
+    prefix: '#statement=',
+    intro: 'Share any bank statement PDF straight from Mail, Files, WhatsApp, or your banking app. iPhone uses its built-in PDF reader (PDFKit) to pull out the text and sends it privately to FlowBudget — great for password-protected or complex PDFs too.',
+    realTest: 'open a statement PDF in Files or Mail, tap Share, and pick your new shortcut.',
+    link: magicStatementLink,
+    testHash: () => `statement=${encodeURIComponent(SAMPLE_SA_PDF_LINES.join('\n'))}`,
+    screens: [
+      {
+        title: 'Create a PDF Share Sheet shortcut',
+        body: () => (
+          <>
+            <Taps>
+              <T n={1}>Tap <K>Open Shortcuts</K> below and create a new shortcut named <K>Import Statement</K>.</T>
+              <T n={2}>Open the shortcut’s <K>ⓘ</K> info sheet (or settings) and turn on <K>Show in Share Sheet</K>. Set accepted types to <K>PDFs</K>.</T>
+              <T n={3}><SearchAdd name="Get Text from PDF" /> Set its input to <Tok>Shortcut Input</Tok>.</T>
+            </Taps>
+            <Note>Labels can vary slightly by iOS version (e.g. <i>Get Text from PDF</i> or <i>Make Rich Text from PDF</i>). If your PDF is locked with a password, open it in Files first, enter the password, then tap Share.</Note>
+            <a href="shortcuts://" className="mt-4 flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[17px] font-semibold text-white active:opacity-60">
+              <ExternalLink size={18} /> Open Shortcuts
+            </a>
+          </>
+        ),
+      },
+      {
+        title: 'Add “URL Encode”',
+        body: () => (
+          <Taps start={4}>
+            <T n={4}><SearchAdd name="URL Encode" /></T>
+            <T n={5}>Check it reads <i>URL Encode</i> <Tok>Text from PDF</Tok> (or <Tok>Text</Tok>).</T>
+          </Taps>
+        ),
+      },
+      urlScreen(6, 'URL Encoded Text', '#statement='),
+      checkScreen((link) => [
+        { name: 'Get Text from PDF', color: '#00C7BE', body: <>From <Tok>Shortcut Input</Tok></> },
+        { name: 'URL Encode', color: '#8E8E93', body: <>Encode <Tok>Text from PDF</Tok></> },
+        { name: 'URL', color: '#007AFF', body: <>{shortLink(link)}<Tok>URL Encoded Text</Tok></> },
+        { name: 'Open URLs', color: '#007AFF', body: <>Open <Tok>URL</Tok></> },
+      ]),
+    ],
+  },
 };
 
 function Guide({ id, done, onBack, onClose }) {
@@ -539,6 +586,7 @@ export default function SetupWizard({ open, onClose, settings = {} }) {
               <OptionTile g={GUIDES.sms} done={settings.autolog_sms} onClick={() => setGuide('sms')} sub="Card swipes, online and debit orders from bank SMS" />
               <OptionTile g={GUIDES.quick} done={settings.autolog_quick} onClick={() => setGuide('quick')} sub="Hey Siri, Control Center, or Lock Screen one-liner" />
               <OptionTile g={GUIDES.ocr} done={settings.autolog_ocr} onClick={() => setGuide('ocr')} sub="Share a bank app notification screenshot or receipt photo" />
+              <OptionTile g={GUIDES.statement} done={settings.autolog_statement} onClick={() => setGuide('statement')} sub="Share a bank statement PDF directly via iOS Shortcuts" />
             </div>
 
             <button
@@ -550,7 +598,7 @@ export default function SetupWizard({ open, onClose, settings = {} }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[17px] font-semibold">Bank Statement Import</span>
-                <span className="block text-[13px] text-secondary">Catch up missed online & subscription charges via CSV / OFX</span>
+                <span className="block text-[13px] text-secondary">Catch up missed online & subscription charges via PDF, CSV, or OFX</span>
               </span>
               <span className="shrink-0 text-[14px] font-medium text-accent">Import</span>
             </button>
