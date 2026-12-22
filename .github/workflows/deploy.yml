@@ -3,6 +3,8 @@ name: Build & Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -49,6 +51,7 @@ jobs:
           path: dist/index.html
 
       - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -56,6 +59,7 @@ jobs:
   # Skips (instead of failing) until Pages is switched on:
   # Settings -> Pages -> Source: GitHub Actions, then re-run this workflow.
   check-pages:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     outputs:
@@ -76,7 +80,7 @@ jobs:
 
   deploy:
     needs: check-pages
-    if: needs.check-pages.outputs.enabled == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-pages.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

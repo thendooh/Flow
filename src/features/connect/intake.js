@@ -1,14 +1,34 @@
-// Magic URL + Web Share Target intake.
-//   ?sms=<bank sms text>                       (Shortcuts "Message" automation)
-//   ?pay=<amount> at <merchant>                (Shortcuts "Transaction" automation, Apple Pay)
-//   ?amount=<amt>&merchant=<name>[&source=wallet] (older Apple Pay links, still accepted)
-//   ?text=...&title=...&url=...                (share target)
-import { parseAmount, parseTransactionText, normalizeMerchant } from '../../parser/transactionParser.js';
-import { addTransaction } from '../../data/store.js';
+// Incoming links from iOS Shortcuts, Siri, Share Sheet, clipboard paste, and OCR screenshots.
+// New links use private #hash fragments so purchase details never leave the iPhone or reach GitHub's servers:
+//   #pay=<amount> at <merchant>
+//   #email=<bank email alert or merchant receipt>
+//   #sms=<bank SMS>
+//   #quick=<short natural phrase, e.g. "R185 Uber Eats" or "45 coffee cash">
+//   #ocr=<extracted screenshot text>
+//   #amount=<amt>&merchant=<name>[&source=wallet]
+// Legacy ?query links (?pay=, ?sms=, ?amount=&merchant=, ?text=&title=&url=) remain supported for compatibility.
+import {
+  parseAmount,
+  parseTransactionText,
+  parseEmailOrReceipt,
+  parseQuickExpense,
+  parseBatchText,
+  normalizeMerchant,
+} from '../../parser/transactionParser.js';
+import { addTransaction, addTransactionsBatch, setRepeat } from '../../data/store.js';
 
-export const appBaseUrl = () => window.location.origin + window.location.pathname;
-export const magicSmsLink = () => `${appBaseUrl()}?sms=`;
-export const magicWalletLink = () => `${appBaseUrl()}?pay=`;
+export const appBaseUrl = () => {
+  if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+    return window.location.origin + window.location.pathname;
+  }
+  return 'https://thendooh.github.io/Flow/';
+};
+
+export const magicWalletLink = () => `${appBaseUrl()}#pay=`;
+export const magicEmailLink = () => `${appBaseUrl()}#email=`;
+export const magicSmsLink = () => `${appBaseUrl()}#sms=`;
+export const magicQuickLink = () => `${appBaseUrl()}#quick=`;
+export const magicOcrLink = () => `${appBaseUrl()}#ocr=`;
 
 const REASONS = {
   otp: 'That was a one-time PIN, so nothing was logged.',
@@ -28,13 +48,67 @@ export function ingestText(text, source) {
   return resultMessage(r);
 }
 
+/** Process a bank email alert or merchant digital receipt. */
+export function ingestEmail(text) {
+  const parsed = parseEmailOrReceipt(text, { source: 'email' });
+  if (!parsed.is_debit) return { ok: false, message: REASONS[parsed.reason] || 'No purchase found in that email.' };
+  const r = addTransaction(parsed);
+  return resultMessage(r);
+}
+
+/** Process extracted text from an iOS notification or receipt screenshot. */
+export function ingestOcr(text) {
+  const parsed = parseTransactionText(text, { source: 'ocr' });
+  if (!parsed.is_debit) return { ok: false, message: REASONS[parsed.reason] || 'No purchase found in that screenshot text.' };
+  const r = addTransaction(parsed);
+  return resultMessage(r);
+}
+
+/** Process a concise Siri / Lock Screen / Quick Log phrase. */
+export function ingestQuick(text) {
+  const parsed = parseQuickExpense(text);
+  if (!parsed.is_debit) return { ok: false, message: REASONS[parsed.reason] || 'Try something like "R185 Uber Eats".' };
+  const { repeats, ...txInput } = parsed;
+  const r = addTransaction(txInput);
+  if (r.status === 'added' && repeats) setRepeat(r.tx.id, true);
+  if (r.status === 'added' && repeats) {
+    const label = r.tx.category ? ` · ${r.tx.category}` : '';
+    return { ok: true, message: `Logged ${r.tx.merchant}${label} (repeats monthly)`, tx: r.tx };
+  }
+  return resultMessage(r);
+}
+
+/** Process single or multi-message pasted text (SMS, email, receipt, or quick phrases). */
+export function ingestBatch(text, source) {
+  const raw = String(text || '').trim();
+  if (!raw) return { ok: false, message: 'Nothing to log.' };
+  const { transactions, skipped } = parseBatchText(raw, { source });
+  if (!transactions.length) {
+    // Fallback to quick natural-language expense for single short lines like "R85 Uber"
+    if (!/\n/.test(raw)) return ingestQuick(raw);
+    return { ok: false, message: ingestText(raw, source).message };
+  }
+  if (transactions.length === 1 && skipped === 0) {
+    const r = addTransaction(transactions[0]);
+    return resultMessage(r);
+  }
+  const res = addTransactionsBatch(transactions);
+  const parts = [];
+  if (res.added) parts.push(`logged ${res.added}`);
+  if (res.merged) parts.push(`merged ${res.merged} duplicate${res.merged === 1 ? '' : 's'}`);
+  if (skipped) parts.push(`skipped ${skipped}`);
+  const msg = parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : 'Nothing to log.';
+  return { ok: res.added + res.merged > 0, message: msg, count: res.added, tx: res.transactions[0] };
+}
+
 export function ingestAmountMerchant({ amount, merchant, source = 'wallet', account }) {
   const value = parseAmount(amount);
   if (!value) return { ok: false, message: 'No amount found in that link.' };
+  const allowed = ['sms', 'wallet', 'email', 'ocr', 'quick', 'statement', 'share', 'manual'];
   const r = addTransaction({
     amount: value,
     merchant: normalizeMerchant(merchant) || 'Unknown merchant',
-    source: ['sms', 'wallet', 'share', 'manual'].includes(source) ? source : 'wallet',
+    source: allowed.includes(source) ? source : 'wallet',
     account_label: account || (source === 'wallet' ? 'Apple Pay' : ''),
     raw_text: `${source === 'wallet' ? 'Apple Wallet' : 'Link'}: ${amount} at ${merchant || 'unknown'}`,
   });
@@ -59,25 +133,68 @@ function resultMessage(r) {
   return { ok: false, message: 'Nothing to log.' };
 }
 
+const INTAKE_KEYS = ['pay', 'email', 'sms', 'ocr', 'quick', 'amount', 'merchant', 'source', 'account', 'title', 'text', 'url'];
+
 /**
- * Run on launch and whenever the app comes back to the foreground.
+ * Parse intake parameters from private #hash fragments and/or legacy ?query strings.
+ * Hash values take precedence over query values when both are present.
+ */
+export function parseIntakeParams(hash = '', search = '') {
+  const h = String(hash || '').replace(/^#/, '');
+  const s = String(search || '').replace(/^\?/, '');
+  const hashParams = new URLSearchParams(h);
+  const queryParams = new URLSearchParams(s);
+  const hasAny = INTAKE_KEYS.some((k) => hashParams.has(k) || queryParams.has(k));
+  if (!hasAny) return null;
+  const get = (k) => (hashParams.has(k) ? hashParams.get(k) : queryParams.get(k));
+  return {
+    pay: get('pay'),
+    email: get('email'),
+    sms: get('sms'),
+    ocr: get('ocr'),
+    quick: get('quick'),
+    amount: get('amount'),
+    merchant: get('merchant'),
+    source: get('source'),
+    account: get('account'),
+    shared: [get('title'), get('text'), get('url')].filter(Boolean).join(' '),
+  };
+}
+
+/** Execute the matching ingester for parsed link parameters. */
+export function handleIntakeParams(params) {
+  if (!params) return null;
+  if (params.pay) return ingestPay(params.pay);
+  if (params.email) return ingestEmail(params.email);
+  if (params.ocr) return ingestOcr(params.ocr);
+  if (params.quick) return ingestQuick(params.quick);
+  if (params.sms) return ingestText(params.sms, params.source === 'wallet' ? 'wallet' : 'sms');
+  if (params.amount) {
+    return ingestAmountMerchant({
+      amount: params.amount,
+      merchant: params.merchant,
+      source: params.source || 'wallet',
+      account: params.account,
+    });
+  }
+  if (params.shared) return ingestText(params.shared, 'share');
+  return null;
+}
+
+/**
+ * Run on launch, visibilitychange, and hashchange.
  * The URL is cleaned right away, so a refresh (or React StrictMode) never logs twice.
  */
 export function handleLaunchIntake() {
-  if (!window.location.search) return null;
-  const params = new URLSearchParams(window.location.search);
-  if (![...params.keys()].length) return null;
-  let result = null;
-  const sms = params.get('sms');
-  const pay = params.get('pay');
-  const amount = params.get('amount');
-  const shared = [params.get('title'), params.get('text'), params.get('url')].filter(Boolean).join(' ');
-  if (pay) result = ingestPay(pay);
-  else if (sms) result = ingestText(sms, params.get('source') === 'wallet' ? 'wallet' : 'sms');
-  else if (amount) result = ingestAmountMerchant({ amount, merchant: params.get('merchant'), source: params.get('source') || 'wallet', account: params.get('account') });
-  else if (shared) result = ingestText(shared, 'share');
+  if (typeof window === 'undefined') return null;
+  const params = parseIntakeParams(window.location.hash, window.location.search);
+  if (!params) return null;
+  const result = handleIntakeParams(params);
   try {
-    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    const cleanSearch = new URLSearchParams(window.location.search);
+    const keepUpdated = cleanSearch.has('updated');
+    const nextUrl = window.location.pathname + (keepUpdated ? `?updated=${cleanSearch.get('updated')}` : '');
+    window.history.replaceState(null, '', nextUrl);
   } catch {
     /* ignore */
   }

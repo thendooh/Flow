@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Store } from 'lucide-react';
-import { LargeTitle, Section, CategoryIcon } from '../components/ui.jsx';
+import { ChevronLeft, ChevronRight, ShieldCheck, Download, X } from 'lucide-react';
+import { LargeTitle, Section, CategoryIcon, Button } from '../components/ui.jsx';
 import Donut from '../components/Donut.jsx';
 import { money, periodFor, periodLabel } from '../utils/format.js';
+import { recordBackup, dismissBackupReminder } from '../data/store.js';
+import { toast } from '../components/Toast.jsx';
 
 const UNLABELED = { key: '__none', name: 'Unlabeled', color: '#C7C7CC', icon: 'Tag' };
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default function OverviewTab({ state }) {
   const { transactions, categories, settings } = state;
@@ -13,6 +16,31 @@ export default function OverviewTab({ state }) {
   const [offset, setOffset] = useState(0);
   const [active, setActive] = useState(null);
   const period = periodFor(new Date(), startDay, offset);
+
+  const showBackupReminder = useMemo(() => {
+    if (transactions.length < 5) return false;
+    const now = Date.now();
+    const last = settings.last_backup_at ? new Date(settings.last_backup_at).getTime() : 0;
+    const dismissed = settings.backup_reminder_dismissed_at ? new Date(settings.backup_reminder_dismissed_at).getTime() : 0;
+    if (last && now - last < SEVEN_DAYS_MS) return false;
+    if (dismissed && now - dismissed < SEVEN_DAYS_MS) return false;
+    return true;
+  }, [transactions.length, settings.last_backup_at, settings.backup_reminder_dismissed_at]);
+
+  const quickBackup = () => {
+    const content = JSON.stringify({ app: 'FlowBudget', exported_at: new Date().toISOString(), ...state }, null, 2);
+    const blob = new Blob([content], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `flowbudget-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    recordBackup();
+    toast('Backup saved');
+  };
 
   const data = useMemo(() => {
     const inPeriod = transactions.filter((t) => {
@@ -49,6 +77,32 @@ export default function OverviewTab({ state }) {
     <div className="pb-tabbar">
       <LargeTitle title="Overview" />
       <div className="px-4">
+        {showBackupReminder && (
+          <div className="mb-4 rounded-2xl bg-card p-3.5">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warn/15 text-warn">
+                <ShieldCheck size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold">Back up your spending</p>
+                <p className="mt-0.5 text-[13px] leading-snug text-secondary">
+                  Safari can clear site storage after 7 days of inactivity. Save a quick JSON copy to keep your data safe.
+                </p>
+                <Button variant="tinted" onClick={quickBackup} className="mt-2.5 !min-h-[38px] px-3.5 text-[14px]">
+                  <Download size={16} /> Back up JSON
+                </Button>
+              </div>
+              <button
+                aria-label="Dismiss backup reminder"
+                onClick={dismissBackupReminder}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-secondary active:bg-fill/15"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="mb-4 flex items-center justify-between rounded-2xl bg-card p-1">
           <button aria-label="Previous period" onClick={() => { setOffset(offset - 1); setActive(null); }} className="flex h-11 w-11 items-center justify-center rounded-xl text-accent active:bg-fill/20">
             <ChevronLeft size={24} />

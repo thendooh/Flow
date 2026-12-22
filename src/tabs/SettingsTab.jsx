@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
-import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, Trash2, Calendar, Banknote, Plus, Check, ChevronRight, Repeat, RefreshCw } from 'lucide-react';
+import { Smartphone, Zap, Sparkles, ShieldCheck, Brain, RotateCcw, Download, Upload, FileText, FileSpreadsheet, Trash2, Calendar, Banknote, Plus, Check, ChevronRight, Repeat, RefreshCw } from 'lucide-react';
 import { LargeTitle, Section, Row, Toggle, Button, CategoryIcon, Field, inputCls } from '../components/ui.jsx';
 import BottomSheet from '../components/BottomSheet.jsx';
+import StatementImportSheet from '../components/StatementImportSheet.jsx';
 import SetupWizard from '../features/connect/SetupWizard.jsx';
 import { CATEGORY_ICONS } from '../components/icons.js';
 import { IOS_COLORS } from '../data/defaults.js';
 import { CURRENCIES, money } from '../utils/format.js';
 import { modelStats } from '../ml/naiveBayesClassifier.js';
-import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData, stopRepeat } from '../data/store.js';
+import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData, stopRepeat, recordBackup } from '../data/store.js';
 import { seedTransactions } from '../data/defaults.js';
 import { toast } from '../components/Toast.jsx';
 import { checkForUpdate, applyUpdate, buildLabel } from '../utils/updates.js';
@@ -98,18 +99,27 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
   const cur = settings.currency;
   const [editing, setEditing] = useState(null);
   const [sheet, setSheet] = useState(null); // 'brain' | 'erase'
+  const [stmtOpen, setStmtOpen] = useState(false);
   const fileRef = useRef(null);
   const stats = useMemo(() => modelStats(settings.ml_model_state), [settings.ml_model_state]);
   const labeled = transactions.filter((t) => t.status === 'labeled');
   const auto = transactions.filter((t) => t.auto_labeled).length;
   const hasSamples = useMemo(() => transactions.some((t) => seedTransactions().some((s) => s.raw_text === t.raw_text && s.merchant === t.merchant)), [transactions]);
 
+  const lastBackupText = settings.last_backup_at
+    ? `Last backup: ${new Date(settings.last_backup_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+    : 'Not backed up yet';
+
   const exportCsv = () => {
     const cols = ['id', 'occurred_at', 'amount', 'currency', 'merchant', 'category', 'source', 'account_label', 'note', 'status', 'predicted_category', 'prediction_confidence'];
     const rows = [cols.join(','), ...transactions.map((t) => cols.map((c) => csvCell(t[c])).join(','))];
     saveFile(`flowbudget-${new Date().toISOString().slice(0, 10)}.csv`, rows.join('\n'), 'text/csv');
   };
-  const backup = () => saveFile(`flowbudget-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'FlowBudget', exported_at: new Date().toISOString(), ...state }, null, 2), 'application/json');
+  const backup = async () => {
+    await saveFile(`flowbudget-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'FlowBudget', exported_at: new Date().toISOString(), ...state }, null, 2), 'application/json');
+    recordBackup();
+    toast('Backup saved');
+  };
   const restore = async (e) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -132,8 +142,14 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
             <span className="min-w-0 flex-1">
               <span className="block text-[17px] font-semibold">Auto-logging</span>
               <span className="mt-1 flex flex-wrap gap-1.5">
-                {[['Bank SMS', settings.autolog_sms], ['Apple Pay', settings.autolog_wallet]].map(([label, on]) => (
-                  <span key={label} className={`rounded-full px-2 py-0.5 text-[13px] ${on ? 'bg-success/15 text-success' : 'bg-fill/15 text-secondary'}`}>
+                {[
+                  ['Apple Pay', settings.autolog_wallet],
+                  ['Email', settings.autolog_email],
+                  ['Bank SMS', settings.autolog_sms],
+                  ['Siri', settings.autolog_quick],
+                  ['Screenshot', settings.autolog_ocr],
+                ].map(([label, on]) => (
+                  <span key={label} className={`rounded-full px-2 py-0.5 text-[12px] ${on ? 'bg-success/15 text-success' : 'bg-fill/15 text-secondary'}`}>
                     {label} {on ? 'on' : 'off'}
                   </span>
                 ))}
@@ -193,7 +209,8 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
           </Row>
         </Section>
 
-        <Section title="Your data" footer={`${transactions.length} transactions stored only on this iPhone. Back up before clearing Safari data.`}>
+        <Section title="Your data" footer={`${transactions.length} transactions stored only on this iPhone. ${lastBackupText}. Back up regularly before clearing Safari data.`}>
+          <Row icon={FileSpreadsheet} iconBg="#FF9500" title="Import bank statement" subtitle="CSV or OFX from any SA bank" onClick={() => setStmtOpen(true)} chevron={false} />
           <Row icon={FileText} iconBg="#34C759" title="Export CSV" onClick={exportCsv} chevron={false} />
           <Row icon={Download} iconBg="#007AFF" title="Backup JSON" onClick={backup} chevron={false} />
           <Row icon={Upload} iconBg="#5856D6" title="Restore from backup" onClick={() => fileRef.current?.click()} chevron={false} />
@@ -212,6 +229,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
       </div>
 
       <SetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} settings={settings} />
+      <StatementImportSheet open={stmtOpen} onClose={() => setStmtOpen(false)} />
       {editing && <CategoryEditor key={editing.id || 'new'} cat={editing} currency={cur} onClose={() => setEditing(null)} />}
 
       <BottomSheet open={sheet === 'brain'} onClose={() => setSheet(null)} title="Privacy & ML Brain">
@@ -237,6 +255,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
             <li>Words are broken into tiny overlapping letter shards, then scrambled with a secret random salt made on this phone into 256 numbered buckets.</li>
             <li>Amounts become 4 rough tiers, and time becomes weekday/weekend plus morning/afternoon/evening/night.</li>
             <li>The saved brain holds only bucket counts and category totals. No merchant names or SMS words are ever stored in it.</li>
+            <li>New Magic Links use <code className="font-mono">#</code> fragments so purchase details stay inside Safari and are never sent to GitHub’s servers.</li>
           </ul>
         </div>
         <div className="space-y-2">

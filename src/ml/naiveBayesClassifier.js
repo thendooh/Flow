@@ -39,7 +39,8 @@ const STOPWORDS = new Set(
     'zar rand amt amount ending no nr num pty ltd za rsa sa www com co ' +
     'mall centre center cbd square plaza junction crossing village park north south east west ' +
     'sandton rosebank fourways braamfontein melville menlyn centurion midrand randburg soweto umhlanga ' +
-    'durban pretoria jhb joburg claremont bellville stellenbosch gqeberha polokwane')
+    'durban pretoria jhb joburg claremont bellville stellenbosch gqeberha polokwane ' +
+    'subject from order receipt invoice subtotal delivery vat dear hello thank')
     .split(' ')
 );
 
@@ -213,13 +214,13 @@ export function predict(model, example, labels) {
 // Baseline examples for common South African spending. They are hashed into
 // buckets on first launch exactly like user data, so no plaintext is stored.
 export const BASELINE = {
-  Groceries: ['checkers', 'checkers sixty60', 'shoprite', 'pick n pay', 'pnp', 'woolworths food', 'woolies food', 'spar', 'superspar', 'food lover market', 'boxer', 'usave', 'makro food', 'ok foods', 'fruit veg city'],
+  Groceries: ['checkers', 'checkers sixty60', 'sixty60', 'shoprite', 'pick n pay', 'pnp', 'woolworths food', 'woolworths dash', 'woolies food', 'spar', 'superspar', 'food lover market', 'boxer', 'usave', 'makro food', 'ok foods', 'fruit veg city'],
   Transport: ['uber', 'uber trip', 'bolt', 'engen', 'shell', 'sasol', 'bp garage', 'caltex', 'astron energy', 'total energies', 'gautrain', 'myciti', 'putco', 'taxi', 'e-toll sanral', 'parking'],
-  'Eating out': ['nandos', 'kfc', 'mcdonalds', 'steers', 'debonairs pizza', 'wimpy', 'spur steak ranch', 'ocean basket', 'mugg bean', 'vida caffe', 'starbucks', 'burger king', 'roman pizza', 'fishaways', 'mr delivery', 'uber eats', 'restaurant'],
-  Bills: ['eskom', 'prepaid electricity', 'city of johannesburg', 'city of cape town', 'municipality', 'vodacom', 'mtn', 'telkom', 'cell c', 'rain mobile', 'afrihost', 'insurance', 'outsurance', 'discovery health', 'rent', 'debit order', 'school fees'],
-  Entertainment: ['netflix', 'showmax', 'dstv', 'spotify', 'apple music', 'youtube premium', 'ster kinekor', 'nu metro', 'computicket', 'playstation', 'xbox', 'steam games', 'disney plus', 'ticketpro'],
+  'Eating out': ['nandos', 'kfc', 'mcdonalds', 'steers', 'debonairs pizza', 'wimpy', 'spur steak ranch', 'ocean basket', 'mugg bean', 'vida caffe', 'starbucks', 'burger king', 'roman pizza', 'fishaways', 'mr delivery', 'mr d', 'uber eats', 'restaurant'],
+  Bills: ['eskom', 'prepaid electricity', 'city power', 'city of johannesburg', 'city of cape town', 'municipality', 'vodacom', 'mtn', 'telkom', 'cell c', 'rain', 'rain mobile', 'afrihost', 'insurance', 'outsurance', 'discovery health', 'rent', 'debit order', 'school fees', 'icloud'],
+  Entertainment: ['netflix', 'showmax', 'dstv', 'spotify', 'apple music', 'apple services', 'youtube', 'youtube premium', 'google play', 'ster kinekor', 'nu metro', 'computicket', 'playstation', 'xbox', 'steam games', 'disney plus', 'ticketpro'],
   Health: ['dis-chem', 'dischem', 'clicks', 'medirite', 'pharmacy', 'doctor', 'dentist', 'optometrist', 'spec savers', 'virgin active', 'planet fitness', 'hospital', 'pathcare', 'lancet'],
-  Shopping: ['takealot', 'mr price', 'edgars', 'pep', 'ackermans', 'truworths', 'foschini', 'superbalist', 'shein', 'game store', 'makro', 'builders warehouse', 'cna', 'incredible connection', 'h&m', 'zara', 'amazon'],
+  Shopping: ['takealot', 'mr price', 'edgars', 'pep', 'ackermans', 'truworths', 'foschini', 'superbalist', 'shein', 'game store', 'makro', 'builders warehouse', 'cna', 'incredible connection', 'h&m', 'zara', 'amazon', 'apple store'],
   Savings: ['savings pocket', 'tax free savings', 'easy equities', 'satrix', 'investment', 'unit trust', 'retirement annuity', 'transfer to savings', 'save'],
   Other: ['atm withdrawal', 'cash withdrawal', 'service fee', 'bank charges', 'donation', 'church', 'payshap', 'cash send'],
 };
