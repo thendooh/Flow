@@ -151,6 +151,27 @@ export function addTransaction(input) {
   return { status: 'added', tx };
 }
 
+/** Add multiple transactions (e.g. statement import or batch paste) with cross-source dedupe. */
+export function addTransactionsBatch(inputs = []) {
+  let added = 0;
+  let merged = 0;
+  let ignored = 0;
+  const transactions = [];
+  for (const input of inputs) {
+    const r = addTransaction(input);
+    if (r.status === 'added') {
+      added++;
+      transactions.push(r.tx);
+    } else if (r.status === 'merged') {
+      merged++;
+      transactions.push(r.tx);
+    } else {
+      ignored++;
+    }
+  }
+  return { added, merged, ignored, transactions };
+}
+
 /** Update a transaction; any category change teaches (or corrects) the model. */
 export function updateTransaction(id, patch) {
   const s = getState();
@@ -171,7 +192,21 @@ export function updateTransaction(id, patch) {
     next.trained_label = label || null;
   }
   next.dedupe_key = makeDedupeKey(next);
-  set({ ...s, transactions: s.transactions.map((t) => (t.id === id ? next : t)), settings: { ...s.settings, ml_model_state: model } });
+  // Keep linked monthly repeat rule in sync when an entry is edited (fixes Handoff Issue #4).
+  const recurring = old.recurring_id
+    ? (s.recurring || []).map((r) =>
+        r.id === old.recurring_id
+          ? {
+              ...r,
+              merchant: next.merchant,
+              amount: next.amount,
+              category: next.category,
+              account_label: next.account_label,
+            }
+          : r
+      )
+    : s.recurring || [];
+  set({ ...s, transactions: s.transactions.map((t) => (t.id === id ? next : t)), recurring, settings: { ...s.settings, ml_model_state: model } });
 }
 
 export function labelTransaction(id, category, note) {
@@ -235,10 +270,19 @@ export function updateSettings(patch) {
   set({ ...s, settings: { ...s.settings, ...patch } });
 }
 
+export function recordBackup() {
+  updateSettings({ last_backup_at: new Date().toISOString() });
+}
+
+export function dismissBackupReminder() {
+  updateSettings({ backup_reminder_dismissed_at: new Date().toISOString() });
+}
+
 export function saveCategory(cat) {
   const s = getState();
   const existing = s.categories.find((c) => c.id === cat.id);
   let { transactions } = s;
+  let recurring = s.recurring || [];
   let model = s.settings.ml_model_state;
   if (existing && existing.name !== cat.name) {
     model = renameClass(model, existing.name, cat.name);
@@ -248,9 +292,11 @@ export function saveCategory(cat) {
       predicted_category: t.predicted_category === existing.name ? cat.name : t.predicted_category,
       trained_label: t.trained_label === existing.name ? cat.name : t.trained_label,
     }));
+    // Keep monthly repeat rules aligned with renamed categories (fixes Handoff Issue #3).
+    recurring = recurring.map((r) => (r.category === existing.name ? { ...r, category: cat.name } : r));
   }
   const categories = existing ? s.categories.map((c) => (c.id === cat.id ? { ...cat } : c)) : [...s.categories, { ...cat, id: cat.id || uuid() }];
-  set({ ...s, categories, transactions, settings: { ...s.settings, ml_model_state: model } });
+  set({ ...s, categories, transactions, recurring, settings: { ...s.settings, ml_model_state: model } });
 }
 
 export function deleteCategory(id) {
@@ -262,8 +308,10 @@ export function deleteCategory(id) {
       ? { ...t, category: t.category === cat.name ? null : t.category, status: t.category === cat.name ? 'unlabeled' : t.status, predicted_category: null, prediction_confidence: 0, trained_label: t.trained_label === cat.name ? null : t.trained_label }
       : t
   );
+  // Clear deleted category from monthly repeat rules (fixes Handoff Issue #3).
+  const recurring = (s.recurring || []).map((r) => (r.category === cat.name ? { ...r, category: null } : r));
   const model = renameClass(s.settings.ml_model_state, cat.name, null);
-  set({ ...s, categories: s.categories.filter((c) => c.id !== id), transactions, settings: { ...s.settings, ml_model_state: model } });
+  set({ ...s, categories: s.categories.filter((c) => c.id !== id), transactions, recurring, settings: { ...s.settings, ml_model_state: model } });
   refreshPredictions();
 }
 

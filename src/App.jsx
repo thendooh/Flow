@@ -57,24 +57,28 @@ export default function App() {
       /* ignore */
     }
     logRepeats();
-    const r = handleLaunchIntake();
-    if (r) {
-      toast(r.message, r.ok);
-      setTab('inbox');
-    }
-    const onVisible = () => {
-      // Shortcuts may re-open the already running web app with a new ?sms= link
-      if (document.visibilityState !== 'visible') return;
-      lookForUpdate();
-      logRepeats();
-      const again = handleLaunchIntake();
-      if (again) {
-        toast(again.message, again.ok);
+    const processIntake = () => {
+      const r = handleLaunchIntake();
+      if (r) {
+        toast(r.message, r.ok);
         setTab('inbox');
       }
     };
+    processIntake();
+    const onVisible = () => {
+      // Shortcuts may re-open the already running web app with a new #pay= / #sms= / #email= link
+      if (document.visibilityState !== 'visible') return;
+      lookForUpdate();
+      logRepeats();
+      processIntake();
+    };
+    const onHash = () => processIntake();
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('hashchange', onHash);
+    };
   }, []);
 
   useEffect(() => {

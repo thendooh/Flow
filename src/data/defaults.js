@@ -24,7 +24,12 @@ export const DEFAULT_SETTINGS = {
   samples_cleared: false,
   autolog_sms: false,
   autolog_wallet: false,
+  autolog_email: false,
+  autolog_quick: false,
+  autolog_ocr: false,
   wallet_cards: 0,
+  last_backup_at: null,
+  backup_reminder_dismissed_at: null,
 };
 
 const ago = (days, h, m) => {

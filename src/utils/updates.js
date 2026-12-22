@@ -12,7 +12,7 @@ export function buildLabel(build = APP_BUILD) {
 
 /** Returns the newer build id when one is published, else null. */
 export async function checkForUpdate() {
-  if (APP_BUILD === 'dev' || !navigator.onLine) return null;
+  if (APP_BUILD === 'dev' || !navigator.onLine || !/^https?:$/.test(window.location.protocol)) return null;
   try {
     const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
