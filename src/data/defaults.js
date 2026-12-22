@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   autolog_email: false,
   autolog_quick: false,
   autolog_ocr: false,
+  autolog_statement: false,
   wallet_cards: 0,
   last_backup_at: null,
   backup_reminder_dismissed_at: null,

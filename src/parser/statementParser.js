@@ -1,8 +1,9 @@
-// 100% on-device CSV, TSV, and OFX/QFX bank statement parser for South African banks.
+// 100% on-device PDF, CSV, TSV, and OFX/QFX bank statement parser for South African banks.
 // Supports Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery Bank, and Investec.
 // Pure functions, zero dependencies: runs in Safari and under `node --test`.
 
 import { BANKS, normalizeMerchant } from './transactionParser.js';
+import { buildSimplePdf } from './pdfExtractor.js';
 
 export const SAMPLE_SA_STATEMENT_CSV = `Standard Bank Statement
 Account,Cheque ··4821
@@ -15,6 +16,27 @@ Date,Description,Amount,Balance
 2026-12-12,SPOTIFY P123456,-64.99,42296.11
 2026-12-18,CARD PURCHASE WOOLWORTHS FOOD SANDTON,-384.20,41911.91
 2026-12-20,ENGEN FOURWAYS 4821,-520.00,41391.91`;
+
+export const SAMPLE_SA_PDF_LINES = [
+  'Standard Bank of South Africa',
+  'Statement Period: 01 Dec 2026 - 21 Dec 2026',
+  'Account: Cheque Account 4821',
+  'Date  Description  Amount  Balance',
+  '01 Dec  OPENING BALANCE  14,892.50',
+  '03 Dec  POS PURCHASE CHECKERS SIXTY60 ROSEBANK  642.50-  14,250.00',
+  '05 Dec  UBER EATS JOHANNESBURG ZA  189.90-  14,060.10',
+  '08 Dec  SALARY ACME PAYROLL  28,500.00  42,560.10',
+  '10 Dec  DEBIT ORDER NETFLIX.COM  199.00-  42,361.10',
+  '12 Dec  SPOTIFY P123456  64.99-  42,296.11',
+  '18 Dec  CARD PURCHASE WOOLWORTHS FOOD SANDTON  384.20-  41,911.91',
+  '20 Dec  ENGEN FOURWAYS 4821  520.00-  41,391.91',
+  '21 Dec  CLOSING BALANCE  41,391.91',
+];
+
+/** Build a real Flate-compressed sample South African PDF bank statement on-device. */
+export async function createSampleSaPdfBytes() {
+  return buildSimplePdf([SAMPLE_SA_PDF_LINES], { compress: true });
+}
 
 function detectBankFromMeta(text) {
   const b = BANKS.find((x) => x.id !== 'applepay' && x.re.test(text));
@@ -272,13 +294,223 @@ function parseCsv(content, { filename = '', now = new Date() } = {}) {
   return { format: 'csv', bank: bank || 'Bank statement', transactions, skipped };
 }
 
+// ---------- Free-text / PDF bank statement parser (SA banks) ----------
+
+const SKIP_TEXT_LINE_RE = /^(?:page\s+\d+(?:\s+of\s+\d+)?|date\s+description|statement\s+(?:period|date|number|summary)|account\s+(?:number|type|holder|summary)|opening\s+balance|closing\s+balance|balance\s+(?:brought|carried)\s+forward|brought\s+forward|carried\s+forward|total\s+(?:debits?|credits?|fees?|deposits?|withdrawals?|money\s+(?:in|out))|vat\s+summary|branch\s+code|customer\s+care|registered\s+credit\s+provider|fsp\s+\d|disclaimer|end\s+of\s+statement)/i;
+const CREDIT_DESC_RE = /\b(?:salary|deposit|payment\s+received|received\s+from|credit\s+interest|interest\s+received|refund(?:ed)?|reversal|reversed|inward|transfer\s+(?:in|from\s+savings)|cash\s+deposit|payroll)\b/i;
+
+// Leading date token: YYYY-MM-DD | DD/MM/YYYY | DD/MM/YY | DD/MM | DD MMM YYYY | DD MMM | MMM DD
+const LEADING_DATE_RE = /^(?:(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})|(\d{1,2}[-\/]\d{1,2}(?:[-\/]\d{2,4})?)|(\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:[\s,]+\d{2,4})?)|((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:[\s,]+\d{2,4})?))(?=\s|$)/i;
+
+// Monetary value WITH 2 decimal places (so card digits/years/Sixty60 are never treated as amounts).
+const TEXT_AMOUNT_RE = /(?:^|\s)([+-]?\(?(?:ZAR|R)?\s?(?:\d{1,3}(?:[ ,]\d{3})+|\d+)[.,]\d{2}\)?(?:\s*(?:CR|DR)|-)?)(?=\s|$)/gi;
+
+function inferStatementYear(text, now = new Date()) {
+  const periodMatch = /(?:period|from|statement\s+date)[^\n]{0,40}\b(20\d{2})\b/i.exec(text);
+  if (periodMatch) return parseInt(periodMatch[1], 10);
+  const fullDate = /\b(20\d{2})[-\/]\d{1,2}[-\/]\d{1,2}\b|\b\d{1,2}[-\/]\d{1,2}[-\/](20\d{2})\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,]+(20\d{2})\b/i.exec(text);
+  if (fullDate) return parseInt(fullDate[1] || fullDate[2] || fullDate[3], 10);
+  return now.getFullYear();
+}
+
+function parseTextDate(token, statementYear, now = new Date()) {
+  const s = String(token || '').trim();
+  // Explicit 4-digit or 2-digit year
+  if (/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}$/.test(s) || /^\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}$/.test(s)) {
+    return parseStatementDate(s, now);
+  }
+  const hasYear = /\b\d{2,4}\b$/.test(s) && !/^\d{1,2}$/.test(s.trim().split(/[\s\/-]+/).pop());
+  if (hasYear && /[a-z]/i.test(s)) return parseStatementDate(s, now);
+
+  // DD/MM (no year)
+  const dm = /^(\d{1,2})[-\/](\d{1,2})$/.exec(s);
+  if (dm) {
+    const d = new Date(statementYear, parseInt(dm[2], 10) - 1, parseInt(dm[1], 10), 12, 0, 0);
+    if (!Number.isNaN(d.getTime())) {
+      if (d.getTime() - now.getTime() > 45 * 86400000) d.setFullYear(d.getFullYear() - 1);
+      return d.toISOString();
+    }
+  }
+  // DD MMM (no year)
+  const dmon = /^(\d{1,2})\s+([a-z]{3})[a-z]*$/i.exec(s);
+  if (dmon && MONTHS[dmon[2].toLowerCase()] !== undefined) {
+    const d = new Date(statementYear, MONTHS[dmon[2].toLowerCase()], parseInt(dmon[1], 10), 12, 0, 0);
+    if (!Number.isNaN(d.getTime())) {
+      if (d.getTime() - now.getTime() > 45 * 86400000) d.setFullYear(d.getFullYear() - 1);
+      return d.toISOString();
+    }
+  }
+  // MMM DD (no year)
+  const mday = /^([a-z]{3})[a-z]*\s+(\d{1,2})$/i.exec(s);
+  if (mday && MONTHS[mday[1].toLowerCase()] !== undefined) {
+    const d = new Date(statementYear, MONTHS[mday[1].toLowerCase()], parseInt(mday[2], 10), 12, 0, 0);
+    if (!Number.isNaN(d.getTime())) {
+      if (d.getTime() - now.getTime() > 45 * 86400000) d.setFullYear(d.getFullYear() - 1);
+      return d.toISOString();
+    }
+  }
+  return parseStatementDate(s, now);
+}
+
+function extractTextAmounts(line) {
+  const out = [];
+  TEXT_AMOUNT_RE.lastIndex = 0;
+  let m;
+  while ((m = TEXT_AMOUNT_RE.exec(line))) {
+    const raw = m[1].trim();
+    const isDebitExplicit = /^\s*-|-\s*$|^\(.*\)$|\bDR\b/i.test(raw);
+    const isCreditExplicit = /^\s*\+|\bCR\b/i.test(raw);
+    const val = parseSignedAmount(raw);
+    if (val === null) continue;
+    const matchStart = m.index + (m[0].length - m[1].length);
+    out.push({
+      raw,
+      value: Math.abs(val),
+      signed: isDebitExplicit ? -Math.abs(val) : isCreditExplicit ? Math.abs(val) : null,
+      isDebitExplicit,
+      isCreditExplicit,
+      start: matchStart,
+      end: matchStart + raw.length,
+    });
+  }
+  return out;
+}
+
 /**
- * Parse a CSV, TSV, or OFX/QFX bank statement on-device.
+ * Parse extracted text from a South African PDF bank statement (or copied PDF text).
+ * Resolves debit vs credit using explicit signs/DR/CR tags, running-balance deltas, and credit keywords.
+ */
+export function parseTextStatement(content, { filename = '', now = new Date(), formatHint = 'pdf' } = {}) {
+  const rawText = String(content || '').replace(/\u00a0/g, ' ');
+  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return { format: formatHint, bank: '', transactions: [], skipped: 0 };
+
+  const headerSample = lines.slice(0, 20).join('\n');
+  const bank = detectBankFromMeta(`${headerSample} ${filename}`);
+  const acctMatch = /(?:acc(?:ount)?|cheque|card|acc\s*no)[^\d]{0,16}(\d{4,6})/i.exec(headerSample);
+  const accountLabel = [bank, acctMatch && `··${acctMatch[1].slice(-4)}`].filter(Boolean).join(' ') || 'Statement';
+  const statementYear = inferStatementYear(headerSample, now);
+
+  // Merge wrapped continuation lines onto the preceding date-anchored entry
+  let prevBalance = null;
+  const entries = [];
+  let current = null;
+  let skipped = 0;
+
+  for (const line of lines) {
+    // Seed opening balance before skipping header/balance rows
+    if (/opening\s+balance|balance\s+brought\s+forward|brought\s+forward/i.test(line)) {
+      const amts = extractTextAmounts(line);
+      if (amts.length) {
+        const last = amts[amts.length - 1];
+        prevBalance = last.isDebitExplicit ? -last.value : last.value;
+      }
+      skipped++;
+      current = null;
+      continue;
+    }
+
+    if (SKIP_TEXT_LINE_RE.test(line)) {
+      if (/closing\s+balance/i.test(line)) current = null;
+      skipped++;
+      continue;
+    }
+
+    const dm = LEADING_DATE_RE.exec(line);
+    if (dm) {
+      if (current) entries.push(current);
+      const dateStr = dm[1] || dm[2] || dm[3] || dm[4];
+      const rest = line.slice(dm[0].length).trim();
+      current = { dateStr, raw: rest, fullLine: line };
+    } else if (current) {
+      // Continuation line (wrapped merchant name or amounts on next row)
+      current.raw += ' ' + line;
+      current.fullLine += ' ' + line;
+    }
+  }
+  if (current) entries.push(current);
+
+  const transactions = [];
+
+  for (const entry of entries) {
+    // Strip leading secondary posting date if bank printed two dates side by side
+    let body = entry.raw.replace(LEADING_DATE_RE, '').trim();
+    if (/^(?:opening|closing)\s+balance|balance\s+(?:brought|carried)\s+forward/i.test(body)) {
+      const amts = extractTextAmounts(body);
+      if (amts.length) {
+        const last = amts[amts.length - 1];
+        prevBalance = last.isDebitExplicit ? -last.value : last.value;
+      }
+      skipped++;
+      continue;
+    }
+
+    const amts = extractTextAmounts(body);
+    if (!amts.length) {
+      skipped++;
+      continue;
+    }
+
+    // Heuristic: if >= 2 monetary values, last is running balance and second-to-last is transaction amount.
+    let txAmt = amts[0];
+    let currBalance = null;
+    if (amts.length >= 2) {
+      const balObj = amts[amts.length - 1];
+      txAmt = amts[amts.length - 2];
+      currBalance = balObj.isDebitExplicit ? -balObj.value : balObj.value;
+    }
+
+    const descPart = body.slice(0, txAmt.start).trim();
+    if (!descPart) {
+      if (currBalance !== null) prevBalance = currBalance;
+      skipped++;
+      continue;
+    }
+
+    // 3-tier debit vs credit decision
+    let isDebit = null;
+    if (txAmt.isDebitExplicit) isDebit = true;
+    else if (txAmt.isCreditExplicit) isDebit = false;
+    else if (prevBalance !== null && currBalance !== null) {
+      if (Math.abs((prevBalance - txAmt.value) - currBalance) <= 0.05) isDebit = true;
+      else if (Math.abs((prevBalance + txAmt.value) - currBalance) <= 0.05) isDebit = false;
+    }
+    if (isDebit === null) {
+      isDebit = !CREDIT_DESC_RE.test(descPart);
+    }
+
+    // Always advance prevBalance so subsequent rows stay accurate
+    if (currBalance !== null) prevBalance = currBalance;
+
+    if (!isDebit || txAmt.value <= 0) {
+      skipped++;
+      continue;
+    }
+
+    transactions.push({
+      amount: Math.round(txAmt.value * 100) / 100,
+      merchant: cleanStatementMerchant(descPart),
+      occurred_at: parseTextDate(entry.dateStr, statementYear, now),
+      source: 'statement',
+      account_label: accountLabel,
+      raw_text: entry.fullLine,
+    });
+  }
+
+  return { format: formatHint, bank: bank || 'Bank statement', transactions, skipped };
+}
+
+/**
+ * Parse a PDF-extracted text, CSV, TSV, or OFX/QFX bank statement on-device.
  * Only debit (spending) rows are returned; credits, salaries, and balance lines are skipped.
  */
 export function parseStatement(content, opts = {}) {
   const text = String(content || '').trim();
-  if (!text) return { format: 'csv', bank: '', transactions: [], skipped: 0 };
+  if (!text) return { format: opts.formatHint || 'csv', bank: '', transactions: [], skipped: 0 };
   if (/<OFX>|<STMTTRN>/i.test(text)) return parseOfx(text, opts);
-  return parseCsv(text, opts);
+  if (opts.formatHint === 'pdf') return parseTextStatement(text, opts);
+  const csvRes = parseCsv(text, opts);
+  if (csvRes.transactions.length > 0) return csvRes;
+  const textRes = parseTextStatement(text, { ...opts, formatHint: 'text' });
+  return textRes.transactions.length > 0 ? textRes : csvRes;
 }

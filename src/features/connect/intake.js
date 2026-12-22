@@ -5,6 +5,7 @@
 //   #sms=<bank SMS>
 //   #quick=<short natural phrase, e.g. "R185 Uber Eats" or "45 coffee cash">
 //   #ocr=<extracted screenshot text>
+//   #statement=<text extracted from a bank statement PDF via Shortcuts>
 //   #amount=<amt>&merchant=<name>[&source=wallet]
 // Legacy ?query links (?pay=, ?sms=, ?amount=&merchant=, ?text=&title=&url=) remain supported for compatibility.
 import {
@@ -15,6 +16,7 @@ import {
   parseBatchText,
   normalizeMerchant,
 } from '../../parser/transactionParser.js';
+import { parseStatement } from '../../parser/statementParser.js';
 import { addTransaction, addTransactionsBatch, setRepeat } from '../../data/store.js';
 
 export const appBaseUrl = () => {
@@ -29,6 +31,7 @@ export const magicEmailLink = () => `${appBaseUrl()}#email=`;
 export const magicSmsLink = () => `${appBaseUrl()}#sms=`;
 export const magicQuickLink = () => `${appBaseUrl()}#quick=`;
 export const magicOcrLink = () => `${appBaseUrl()}#ocr=`;
+export const magicStatementLink = () => `${appBaseUrl()}#statement=`;
 
 const REASONS = {
   otp: 'That was a one-time PIN, so nothing was logged.',
@@ -133,7 +136,23 @@ function resultMessage(r) {
   return { ok: false, message: 'Nothing to log.' };
 }
 
-const INTAKE_KEYS = ['pay', 'email', 'sms', 'ocr', 'quick', 'amount', 'merchant', 'source', 'account', 'title', 'text', 'url'];
+/** Process text extracted from a bank statement PDF (via iOS Shortcuts or paste). */
+export function ingestStatementText(text) {
+  const res = parseStatement(text, { formatHint: 'pdf' });
+  if (!res.transactions.length) return { ok: false, message: 'No spending rows found in that statement.' };
+  const batch = addTransactionsBatch(res.transactions);
+  const parts = [];
+  if (batch.added) parts.push(`Imported ${batch.added} from ${res.bank || 'statement'}`);
+  if (batch.merged) parts.push(`merged ${batch.merged} duplicate${batch.merged === 1 ? '' : 's'}`);
+  return {
+    ok: batch.added + batch.merged > 0,
+    message: parts.join(', ') || 'Nothing new to import.',
+    count: batch.added,
+    tx: batch.transactions[0],
+  };
+}
+
+const INTAKE_KEYS = ['pay', 'email', 'sms', 'ocr', 'quick', 'statement', 'amount', 'merchant', 'source', 'account', 'title', 'text', 'url'];
 
 /**
  * Parse intake parameters from private #hash fragments and/or legacy ?query strings.
@@ -153,6 +172,7 @@ export function parseIntakeParams(hash = '', search = '') {
     sms: get('sms'),
     ocr: get('ocr'),
     quick: get('quick'),
+    statement: get('statement'),
     amount: get('amount'),
     merchant: get('merchant'),
     source: get('source'),
@@ -168,6 +188,7 @@ export function handleIntakeParams(params) {
   if (params.email) return ingestEmail(params.email);
   if (params.ocr) return ingestOcr(params.ocr);
   if (params.quick) return ingestQuick(params.quick);
+  if (params.statement) return ingestStatementText(params.statement);
   if (params.sms) return ingestText(params.sms, params.source === 'wallet' ? 'wallet' : 'sms');
   if (params.amount) {
     return ingestAmountMerchant({
