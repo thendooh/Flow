@@ -11,7 +11,7 @@ All automatic links use **private `#hash` fragments** so transaction details sta
 - **Bank SMS (`#sms=`)** — Shortcuts Message automation for SA bank SMS alerts (OTPs, credits, balances, and promos are filtered out).
 - **Siri & Lock Screen Quick Log (`#quick=`)** — One-line natural-language phrases like `"R185 Uber Eats"`, `"45 coffee cash"`, or `"R199 Netflix monthly"`.
 - **Notification / Receipt Screenshot OCR (`#ocr=`)** — iOS Share Sheet shortcut using built-in *Extract Text from Image* for bank app push notifications or receipt photos.
-- **Bank Statement Import (CSV / TSV / OFX / QFX)** — 100% on-device parser for Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery Bank, and Investec, with duplicate detection against logged alerts.
+- **PDF, CSV & OFX Bank Statement Import** — 100% on-device parser for Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery Bank, and Investec. Upload a `.pdf` (or `.csv`/`.ofx`/`.qfx`) file directly, paste copied PDF text, or use the **Share PDF Statement (`#statement=`)** iOS Share Sheet shortcut (uses Apple's built-in *Get Text from PDF*). Duplicate detection matches against already-logged alerts.
 - **1-Tap Paste & Batch Paste** — Paste a single SMS, email receipt, OCR snippet, or multiple alerts separated by blank lines right in the Inbox.
 
 **Turn on hosting (once):** repo **Settings → Pages → Source: GitHub Actions**, then re-run the latest workflow in the **Actions** tab.
