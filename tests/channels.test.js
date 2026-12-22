@@ -47,7 +47,7 @@ Date: 2026-12-18`;
   const r = parseEmailOrReceipt(raw, { now });
   assert.equal(r.is_debit, true);
   assert.equal(r.amount, 189.5);
-  assert.match(r.merchant, /Nando|Uber Eats/i);
+  assert.equal(r.merchant, "Nando's");
 });
 
 test('email parser handles Takealot, Apple, Netflix, and Checkers Sixty60 receipts', () => {

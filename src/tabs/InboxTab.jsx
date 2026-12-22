@@ -65,7 +65,7 @@ export default function InboxTab({ state, goConnect }) {
             type="text"
             value={quickInput}
             onChange={(e) => setQuickInput(e.target.value)}
-            placeholder='Quick log: "R185 Uber Eats" or "45 coffee cash"'
+            placeholder='Quick log: R185 Uber Eats or 45 cash'
             className="min-h-[38px] min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-secondary"
           />
           <button

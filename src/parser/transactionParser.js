@@ -110,7 +110,7 @@ function findBestTotalAmount(text) {
   return best;
 }
 
-const MERCHANT_STOP = /\s+(?:from|on|using|with|for|via|ref(?:erence)?|avail(?:able)?|bal(?:ance)?|card|acc(?:ount)?|a\/c|at\s+\d|in\s+the|is\s|was\s|has\s|\d{1,2}[:h]\d{2}|\d{1,2}\s?[A-Za-z]{3}\b|\d{1,2}\/\d{1,2}|\d{4}[-\/]\d{2}[-\/]\d{2})|[.;:!|]\s|[.;!|]$|,|\s-\s|\(|\n/i;
+const MERCHANT_STOP = /\s+(?:from|on|using|with|for|via|ref(?:erence)?|avail(?:able)?|bal(?:ance)?|subtotal|grand\s*total|order\s*total|total|delivery|tip|tax|vat|amount\s*paid|order\s*(?:id|no)|date\s*:|card|acc(?:ount)?|a\/c|at\s+\d|in\s+the|is\s|was\s|has\s|\d{1,2}[:h]\d{2}|\d{1,2}\s?[A-Za-z]{3}\b|\d{1,2}\/\d{1,2}|\d{4}[-\/]\d{2}[-\/]\d{2})|[.;:!|]\s|[.;!|]$|,|\s-\s|\(|\n/i;
 
 function cleanMerchant(raw) {
   if (!raw) return '';
