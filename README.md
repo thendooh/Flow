@@ -13,6 +13,7 @@ All automatic links use **private `#hash` fragments** so transaction details sta
 - **Notification / Receipt Screenshot OCR (`#ocr=`)** — iOS Share Sheet shortcut using built-in *Extract Text from Image* for bank app push notifications or receipt photos.
 - **PDF, CSV & OFX Bank Statement Import** — 100% on-device parser for Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery Bank, and Investec. Upload a `.pdf` (or `.csv`/`.ofx`/`.qfx`) file directly, paste copied PDF text, or use the **Share PDF Statement (`#statement=`)** iOS Share Sheet shortcut (uses Apple's built-in *Get Text from PDF*). Duplicate detection matches against already-logged alerts.
 - **1-Tap Paste & Batch Paste** — Paste a single SMS, email receipt, OCR snippet, or multiple alerts separated by blank lines right in the Inbox.
+- **Sync between Safari, Home Screen & Chrome (no login)** — Export CSV or Backup JSON from one browser, then use **Settings → Restore or merge backup** (or **Import PDF / CSV**) in the other to **Merge** entries, custom categories, and monthly repeats by exact ID without overwriting local data (or **Replace** everything).
 
 **Turn on hosting (once):** repo **Settings → Pages → Source: GitHub Actions**, then re-run the latest workflow in the **Actions** tab.
 
