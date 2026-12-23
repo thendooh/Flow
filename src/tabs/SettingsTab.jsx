@@ -148,6 +148,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
                   ['Bank SMS', settings.autolog_sms],
                   ['Siri', settings.autolog_quick],
                   ['Screenshot', settings.autolog_ocr],
+                  ['PDF', settings.autolog_statement],
                 ].map(([label, on]) => (
                   <span key={label} className={`rounded-full px-2 py-0.5 text-[12px] ${on ? 'bg-success/15 text-success' : 'bg-fill/15 text-secondary'}`}>
                     {label} {on ? 'on' : 'off'}
@@ -210,7 +211,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
         </Section>
 
         <Section title="Your data" footer={`${transactions.length} transactions stored only on this iPhone. ${lastBackupText}. Back up regularly before clearing Safari data.`}>
-          <Row icon={FileSpreadsheet} iconBg="#FF9500" title="Import bank statement" subtitle="CSV or OFX from any SA bank" onClick={() => setStmtOpen(true)} chevron={false} />
+          <Row icon={FileSpreadsheet} iconBg="#FF9500" title="Import bank statement" subtitle="PDF, CSV, or OFX from any SA bank" onClick={() => setStmtOpen(true)} chevron={false} />
           <Row icon={FileText} iconBg="#34C759" title="Export CSV" onClick={exportCsv} chevron={false} />
           <Row icon={Download} iconBg="#007AFF" title="Backup JSON" onClick={backup} chevron={false} />
           <Row icon={Upload} iconBg="#5856D6" title="Restore from backup" onClick={() => fileRef.current?.click()} chevron={false} />

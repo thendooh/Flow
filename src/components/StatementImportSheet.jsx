@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
-import { Upload, FileSpreadsheet, Check, Sparkles, ClipboardPaste, Info } from 'lucide-react';
+import { Upload, FileSpreadsheet, Check, Sparkles, ClipboardPaste, Info, Lock } from 'lucide-react';
 import BottomSheet from './BottomSheet.jsx';
 import { Button, CategoryIcon, inputCls } from './ui.jsx';
-import { parseStatement, SAMPLE_SA_STATEMENT_CSV } from '../parser/statementParser.js';
+import { extractPdfText, isPdfBytes } from '../parser/pdfExtractor.js';
+import { parseStatement, createSampleSaPdfBytes } from '../parser/statementParser.js';
 import { findDuplicate } from '../parser/transactionParser.js';
 import { predict } from '../ml/naiveBayesClassifier.js';
 import { addTransactionsBatch, useStore } from '../data/store.js';
 import { money, shortDateTime } from '../utils/format.js';
 import { toast } from './Toast.jsx';
 
-/** On-device CSV / OFX / pasted statement importer with duplicate detection preview. */
+/** On-device PDF / CSV / OFX / pasted statement importer with duplicate detection preview. */
 export default function StatementImportSheet({ open, onClose }) {
   const state = useStore();
   const { transactions: existing, categories, settings } = state;
@@ -17,12 +18,16 @@ export default function StatementImportSheet({ open, onClose }) {
   const fileRef = useRef(null);
   const [pasteMode, setPasteMode] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState(null); // null | { kind: 'encrypted' | 'no-text', message: string }
   const [parsed, setParsed] = useState(null);
   const [selected, setSelected] = useState({});
 
   const reset = () => {
     setPasteMode(false);
     setPasteText('');
+    setLoading(false);
+    setPdfNotice(null);
     setParsed(null);
     setSelected({});
   };
@@ -32,10 +37,10 @@ export default function StatementImportSheet({ open, onClose }) {
     onClose();
   };
 
-  const loadContent = (content, filename = '') => {
-    const res = parseStatement(content, { filename });
+  const loadContent = (content, filename = '', formatHint) => {
+    const res = parseStatement(content, { filename, formatHint });
     if (!res.transactions.length) {
-      toast('No spending rows found. Check it is a CSV, OFX, or QFX bank statement.', false);
+      toast('No spending rows found. Check it is a PDF, CSV, or OFX bank statement.', false);
       return;
     }
     const catNames = categories.map((c) => c.name);
@@ -47,8 +52,40 @@ export default function StatementImportSheet({ open, onClose }) {
     });
     const initSel = {};
     for (const r of rows) initSel[r._idx] = !r._dup;
+    setPdfNotice(null);
     setParsed({ ...res, rows });
     setSelected(initSel);
+  };
+
+  const loadPdfBytes = async (bytes, filename = 'statement.pdf') => {
+    setLoading(true);
+    setPdfNotice(null);
+    try {
+      const extracted = await extractPdfText(bytes);
+      if (!extracted.ok) {
+        if (extracted.reason === 'encrypted') {
+          setPdfNotice({
+            kind: 'encrypted',
+            message: 'This bank PDF is password-protected. On iPhone: open it in Files → enter your password → Share → Print → Save to Files (that removes the lock), OR select all & copy the text and paste it below.',
+          });
+          setPasteMode(true);
+        } else if (extracted.reason === 'no-text') {
+          setPdfNotice({
+            kind: 'no-text',
+            message: 'This PDF looks like a scanned image with no selectable text. Try copying text from your banking app, or share a screenshot to the Screenshot OCR shortcut.',
+          });
+          setPasteMode(true);
+        } else {
+          toast('Could not read text from that PDF.', false);
+        }
+        return;
+      }
+      loadContent(extracted.text, filename, 'pdf');
+    } catch {
+      toast('Could not read that PDF file.', false);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const onFile = async (e) => {
@@ -56,10 +93,31 @@ export default function StatementImportSheet({ open, onClose }) {
     e.target.value = '';
     if (!f) return;
     try {
+      const isPdfName = /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+      if (isPdfName) {
+        const buf = await f.arrayBuffer();
+        await loadPdfBytes(buf, f.name);
+        return;
+      }
+      const headBuf = await f.slice(0, 1024).arrayBuffer();
+      if (isPdfBytes(headBuf)) {
+        const buf = await f.arrayBuffer();
+        await loadPdfBytes(buf, f.name);
+        return;
+      }
       const text = await f.text();
       loadContent(text, f.name);
     } catch {
       toast('Could not read that file.', false);
+    }
+  };
+
+  const trySamplePdf = async () => {
+    try {
+      const bytes = await createSampleSaPdfBytes();
+      await loadPdfBytes(bytes, 'sample-standard-bank.pdf');
+    } catch {
+      toast('Could not generate the sample PDF.', false);
     }
   };
 
@@ -115,20 +173,33 @@ export default function StatementImportSheet({ open, onClose }) {
               </span>
               <div>
                 <p className="text-[17px] font-semibold">100% on-device import</p>
-                <p className="text-[13px] text-secondary">CSV, TSV, OFX, or QFX — never uploaded</p>
+                <p className="text-[13px] text-secondary">PDF, CSV, TSV, OFX, or QFX — never uploaded</p>
               </div>
             </div>
             <p className="text-[15px] leading-snug text-secondary">
-              Download a statement from Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery, or Investec. Credits and salaries are skipped, and purchases already logged from Apple Pay, SMS, or email are detected automatically.
+              Pick a statement PDF (or CSV/OFX) from Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery, or Investec. Credits and salaries are skipped, and purchases already logged from Apple Pay, SMS, or email are flagged automatically.
             </p>
           </div>
 
-          <input ref={fileRef} type="file" accept=".csv,.ofx,.qfx,.txt,text/csv,text/plain" className="hidden" onChange={onFile} />
-          <Button onClick={() => fileRef.current?.click()} className="w-full">
-            <Upload size={18} /> Choose CSV / OFX file
+          {pdfNotice && (
+            <div className="flex gap-2.5 rounded-2xl bg-warn/15 p-3.5 text-[14px] leading-snug text-label">
+              {pdfNotice.kind === 'encrypted' ? <Lock size={18} className="mt-0.5 shrink-0 text-warn" /> : <Info size={18} className="mt-0.5 shrink-0 text-warn" />}
+              <span>{pdfNotice.message}</span>
+            </div>
+          )}
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pdf,.csv,.ofx,.qfx,.txt,application/pdf,text/csv,text/plain"
+            className="hidden"
+            onChange={onFile}
+          />
+          <Button onClick={() => fileRef.current?.click()} disabled={loading} className="w-full">
+            <Upload size={18} /> {loading ? 'Reading PDF on your device…' : 'Choose PDF, CSV, or OFX file'}
           </Button>
-          <Button variant="tinted" onClick={() => loadContent(SAMPLE_SA_STATEMENT_CSV, 'sample-standard-bank.csv')} className="w-full">
-            <Sparkles size={18} /> Try sample SA statement
+          <Button variant="tinted" onClick={trySamplePdf} disabled={loading} className="w-full">
+            <Sparkles size={18} /> Try sample SA PDF
           </Button>
           <Button variant="gray" onClick={() => setPasteMode(!pasteMode)} className="w-full">
             <ClipboardPaste size={18} /> {pasteMode ? 'Hide paste box' : 'Paste statement text'}
@@ -138,7 +209,7 @@ export default function StatementImportSheet({ open, onClose }) {
             <div className="space-y-2 pt-1">
               <textarea
                 className={`${inputCls} min-h-[150px] font-mono text-[13px]`}
-                placeholder="Paste CSV or OFX lines here..."
+                placeholder="Paste copied PDF statement text, CSV, or OFX lines here..."
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
               />

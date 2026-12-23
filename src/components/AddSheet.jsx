@@ -121,7 +121,7 @@ export default function AddSheet({ open, onClose, categories, initialView = 'men
           <Section>
             <Row icon={Mic} iconBg="#AF52DE" title="Quick log" subtitle="Type a line like “R185 Uber Eats”" onClick={() => setView('quick')} />
             <Row icon={ClipboardPaste} iconBg="#007AFF" title="Paste alert or receipt" subtitle="SMS, email, screenshot text, or multiple at once" onClick={paste} />
-            <Row icon={FileSpreadsheet} iconBg="#FF9500" title="Import bank statement" subtitle="CSV or OFX from any SA bank (on-device)" onClick={() => { close(); setStmtOpen(true); }} />
+            <Row icon={FileSpreadsheet} iconBg="#FF9500" title="Import bank statement" subtitle="PDF, CSV, or OFX from any SA bank (on-device)" onClick={() => { close(); setStmtOpen(true); }} />
             <Row icon={Banknote} iconBg="#34C759" title="Add manually" subtitle="Online orders, subscriptions or cash" onClick={() => setView('cash')} />
             <Row icon={PenLine} iconBg="#8E8E93" title="Paste box (batch)" subtitle="If clipboard access is blocked or pasting many" onClick={() => setView('sms')} last />
           </Section>
