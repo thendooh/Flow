@@ -1,6 +1,6 @@
 // Local-first store. Everything lives in this browser's localStorage, on the phone.
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS, seedTransactions } from './defaults.js';
+import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS, IOS_COLORS, seedTransactions } from './defaults.js';
 import { uuid } from '../utils/format.js';
 import { findDuplicate, makeDedupeKey, mergeDuplicate, normalizeMerchant } from '../parser/transactionParser.js';
 import { createSeededModel, partialFit, predict, renameClass } from '../ml/naiveBayesClassifier.js';
@@ -36,7 +36,7 @@ const example = (tx) => ({ merchant: tx.merchant, raw_text: tx.raw_text, amount:
 
 function buildTransaction(input, model, categories, settings) {
   const tx = {
-    id: uuid(),
+    id: input.id || uuid(),
     amount: Math.round(Math.abs(Number(input.amount) || 0) * 100) / 100,
     currency: input.currency || settings.currency || 'ZAR',
     merchant: normalizeMerchant(input.merchant) || 'Unknown merchant',
@@ -51,7 +51,7 @@ function buildTransaction(input, model, categories, settings) {
     status: input.category ? 'labeled' : 'unlabeled',
     dedupe_key: '',
     trained_label: null,
-    created_at: new Date().toISOString(),
+    created_at: input.created_at || new Date().toISOString(),
   };
   tx.dedupe_key = makeDedupeKey(tx);
   const p = predict(model, example(tx), categories.map((c) => c.name));
@@ -130,16 +130,74 @@ export function useStore(selector = (s) => s) {
 
 // ---------------- actions ----------------
 
-/** Add a parsed/manual transaction with 5-minute cross-source dedupe. */
+/** Ensure a named category exists locally (used when syncing exports across browsers). */
+function ensureCategory(categories, name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return categories;
+  if (categories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) return categories;
+  return [
+    ...categories,
+    { id: uuid(), name: trimmed, icon: 'Tag', color: IOS_COLORS[categories.length % IOS_COLORS.length], monthly_budget: null },
+  ];
+}
+
+/** Add a parsed/manual transaction with exact-ID dedupe/enrichment and cross-source dedupe. */
 export function addTransaction(input) {
   const s = getState();
-  const model = s.settings.ml_model_state;
-  const tx = buildTransaction(input, model, s.categories, s.settings);
+  let model = s.settings.ml_model_state;
+  const incomingCat = String(input.category || '').trim() || null;
+  const categories = incomingCat ? ensureCategory(s.categories, incomingCat) : s.categories;
+
+  // Exact ID match (re-importing a FlowBudget CSV or merging a JSON backup across browsers).
+  const exact = input.id ? s.transactions.find((t) => t.id === input.id) : null;
+  if (exact) {
+    const nextCat = exact.category || incomingCat || null;
+    const nextNote = exact.note || String(input.note || '').trim();
+    const enrichedCat = !exact.category && !!nextCat;
+    const enrichedNote = !exact.note && !!nextNote;
+    if (enrichedCat || enrichedNote) {
+      const updated = {
+        ...exact,
+        category: nextCat,
+        status: nextCat ? 'labeled' : exact.status,
+        note: nextNote,
+        auto_labeled: enrichedCat ? false : exact.auto_labeled,
+      };
+      if (enrichedCat && !exact.trained_label) {
+        model = partialFit(model, example(updated), nextCat);
+        updated.trained_label = nextCat;
+      }
+      set({
+        ...s,
+        categories,
+        transactions: s.transactions.map((t) => (t.id === exact.id ? updated : t)),
+        settings: { ...s.settings, ml_model_state: model },
+      });
+      return { status: 'merged', tx: updated };
+    }
+    return { status: 'merged', tx: exact };
+  }
+
+  const tx = buildTransaction({ ...input, category: incomingCat }, model, categories, s.settings);
   if (!(tx.amount > 0)) return { status: 'ignored', reason: 'no-amount' };
   const dup = findDuplicate(tx, s.transactions);
   if (dup) {
     const merged = mergeDuplicate(dup, tx);
-    set({ ...s, transactions: s.transactions.map((t) => (t.id === dup.id ? merged : t)) });
+    // Preserve incoming category/note when existing duplicate lacks them
+    if (!merged.category && tx.category && !tx.auto_labeled) {
+      merged.category = tx.category;
+      merged.status = 'labeled';
+      merged.auto_labeled = false;
+      model = partialFit(model, example(merged), tx.category);
+      merged.trained_label = tx.category;
+    }
+    if (!merged.note && tx.note) merged.note = tx.note;
+    set({
+      ...s,
+      categories,
+      transactions: s.transactions.map((t) => (t.id === dup.id ? merged : t)),
+      settings: { ...s.settings, ml_model_state: model },
+    });
     return { status: 'merged', tx: merged };
   }
   let nextModel = model;
@@ -147,7 +205,12 @@ export function addTransaction(input) {
     tx.trained_label = tx.category;
     nextModel = partialFit(model, example(tx), tx.category);
   }
-  set({ ...s, transactions: [tx, ...s.transactions], settings: { ...s.settings, ml_model_state: nextModel } });
+  set({
+    ...s,
+    categories,
+    transactions: [tx, ...s.transactions],
+    settings: { ...s.settings, ml_model_state: nextModel },
+  });
   return { status: 'added', tx };
 }
 
@@ -335,6 +398,51 @@ export function importBackup(data) {
   const settings = { ...DEFAULT_SETTINGS, ...data.settings };
   if (!settings.ml_model_state || !settings.ml_model_state.salt) settings.ml_model_state = createSeededModel();
   set({ version: 1, transactions: data.transactions, categories: data.categories, settings, recurring: Array.isArray(data.recurring) ? data.recurring : [] });
+}
+
+/**
+ * Merge a JSON backup from another browser (e.g. Safari -> Home Screen or Chrome)
+ * without overwriting existing local entries.
+ */
+export function mergeBackup(data) {
+  if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories) || !data.settings) {
+    throw new Error('This file is not a FlowBudget backup.');
+  }
+  const s = getState();
+  let categories = s.categories.slice();
+  let categoriesAdded = 0;
+  for (const c of data.categories) {
+    if (!c || !c.name) continue;
+    const exists = categories.some((x) => (c.id && x.id === c.id) || x.name.toLowerCase() === c.name.toLowerCase());
+    if (!exists) {
+      categories.push({ ...c, id: c.id || uuid() });
+      categoriesAdded++;
+    }
+  }
+  if (categoriesAdded > 0) set({ ...s, categories });
+
+  const txRes = addTransactionsBatch(data.transactions);
+
+  const s2 = getState();
+  const recurring = (s2.recurring || []).slice();
+  let recurringAdded = 0;
+  for (const r of Array.isArray(data.recurring) ? data.recurring : []) {
+    if (!r || !r.merchant) continue;
+    const exists = recurring.some(
+      (x) =>
+        (r.id && x.id === r.id) ||
+        (x.merchant.toLowerCase() === r.merchant.toLowerCase() &&
+          Math.round((Number(x.amount) || 0) * 100) === Math.round((Number(r.amount) || 0) * 100) &&
+          Number(x.day) === Number(r.day))
+    );
+    if (!exists) {
+      recurring.push({ ...r, id: r.id || uuid() });
+      recurringAdded++;
+    }
+  }
+  if (recurringAdded > 0) set({ ...s2, recurring });
+
+  return { added: txRes.added, merged: txRes.merged, categoriesAdded, recurringAdded };
 }
 
 export function eraseAll() {

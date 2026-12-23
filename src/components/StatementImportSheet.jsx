@@ -46,9 +46,12 @@ export default function StatementImportSheet({ open, onClose }) {
     const catNames = categories.map((c) => c.name);
     const model = settings.ml_model_state;
     const rows = res.transactions.map((tx, idx) => {
-      const dup = !!findDuplicate(tx, existing);
-      const pred = predict(model, { merchant: tx.merchant, raw_text: tx.raw_text, amount: tx.amount, occurred_at: tx.occurred_at }, catNames);
-      return { ...tx, _idx: idx, _dup: dup, _pred: pred.label };
+      const exactMatch = tx.id && existing.some((e) => e.id === tx.id);
+      const dup = !!exactMatch || !!findDuplicate(tx, existing);
+      const pred = tx.category
+        ? tx.category
+        : predict(model, { merchant: tx.merchant, raw_text: tx.raw_text, amount: tx.amount, occurred_at: tx.occurred_at }, catNames).label;
+      return { ...tx, _idx: idx, _dup: dup, _pred: pred };
     });
     const initSel = {};
     for (const r of rows) initSel[r._idx] = !r._dup;
@@ -177,7 +180,7 @@ export default function StatementImportSheet({ open, onClose }) {
               </div>
             </div>
             <p className="text-[15px] leading-snug text-secondary">
-              Pick a statement PDF (or CSV/OFX) from Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery, or Investec. Credits and salaries are skipped, and purchases already logged from Apple Pay, SMS, or email are flagged automatically.
+              Pick a statement PDF (or CSV/OFX) from Standard Bank, FNB, Capitec, Absa, Nedbank, TymeBank, Discovery, or Investec. Also accepts FlowBudget’s own exported CSV to merge entries between Safari, Chrome, or Home Screen.
             </p>
           </div>
 

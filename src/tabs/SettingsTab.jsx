@@ -8,7 +8,8 @@ import { CATEGORY_ICONS } from '../components/icons.js';
 import { IOS_COLORS } from '../data/defaults.js';
 import { CURRENCIES, money } from '../utils/format.js';
 import { modelStats } from '../ml/naiveBayesClassifier.js';
-import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, eraseAll, refreshPredictions, loadSampleData, clearSampleData, stopRepeat, recordBackup } from '../data/store.js';
+import { updateSettings, saveCategory, deleteCategory, resetModel, importBackup, mergeBackup, addTransactionsBatch, eraseAll, refreshPredictions, loadSampleData, clearSampleData, stopRepeat, recordBackup } from '../data/store.js';
+import { parseStatement } from '../parser/statementParser.js';
 import { seedTransactions } from '../data/defaults.js';
 import { toast } from '../components/Toast.jsx';
 import { checkForUpdate, applyUpdate, buildLabel } from '../utils/updates.js';
@@ -100,6 +101,7 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
   const [editing, setEditing] = useState(null);
   const [sheet, setSheet] = useState(null); // 'brain' | 'erase'
   const [stmtOpen, setStmtOpen] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState(null);
   const fileRef = useRef(null);
   const stats = useMemo(() => modelStats(settings.ml_model_state), [settings.ml_model_state]);
   const labeled = transactions.filter((t) => t.status === 'labeled');
@@ -125,8 +127,27 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
     e.target.value = '';
     if (!f) return;
     try {
-      importBackup(JSON.parse(await f.text()));
-      toast('Backup restored');
+      const text = await f.text();
+      const isCsv = /\.csv$/i.test(f.name) || f.type === 'text/csv';
+      if (isCsv) {
+        const res = parseStatement(text, { filename: f.name });
+        if (!res.transactions.length) return toast('No transactions found in that CSV.', false);
+        const batch = addTransactionsBatch(res.transactions);
+        const parts = [];
+        if (batch.added) parts.push(`Merged ${batch.added} new`);
+        if (batch.merged) parts.push(`${batch.merged} already here`);
+        return toast(parts.join(' · ') || 'Nothing new to merge');
+      }
+      const data = JSON.parse(text);
+      if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.categories) || !data.settings) {
+        throw new Error('This file is not a FlowBudget backup.');
+      }
+      if (transactions.length === 0) {
+        importBackup(data);
+        toast('Backup restored');
+      } else {
+        setPendingBackup(data);
+      }
     } catch (err) {
       toast(err.message || 'Could not read that file.', false);
     }
@@ -214,14 +235,14 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
           <Row icon={FileSpreadsheet} iconBg="#FF9500" title="Import bank statement" subtitle="PDF, CSV, or OFX from any SA bank" onClick={() => setStmtOpen(true)} chevron={false} />
           <Row icon={FileText} iconBg="#34C759" title="Export CSV" onClick={exportCsv} chevron={false} />
           <Row icon={Download} iconBg="#007AFF" title="Backup JSON" onClick={backup} chevron={false} />
-          <Row icon={Upload} iconBg="#5856D6" title="Restore from backup" onClick={() => fileRef.current?.click()} chevron={false} />
+          <Row icon={Upload} iconBg="#5856D6" title="Restore or merge backup" subtitle="Merge JSON or CSV from Safari / Chrome, or replace all" onClick={() => fileRef.current?.click()} chevron={false} />
           {hasSamples ? (
             <Row icon={Sparkles} iconBg="#8E8E93" title="Remove sample data" onClick={() => toast(`Removed ${clearSampleData()} sample entries`)} chevron={false} />
           ) : (
             <Row icon={Sparkles} iconBg="#8E8E93" title="Load sample data" subtitle="8 example purchases to explore with" onClick={() => toast(`Added ${loadSampleData()} sample entries`)} chevron={false} />
           )}
           <Row icon={Trash2} iconBg="#FF3B30" title="Erase all data" danger onClick={() => setSheet('erase')} chevron={false} last />
-          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={restore} />
+          <input ref={fileRef} type="file" accept=".json,.csv,application/json,text/csv" className="hidden" onChange={restore} />
         </Section>
         <Section title="App" footer="FlowBudget checks for a new version each time you open it. You can also swipe down from the top of any screen. Updating never touches your entries.">
           <Row icon={RefreshCw} iconBg="#007AFF" title="Check for updates" subtitle={`This version: ${buildLabel()}`} onClick={async () => { toast('Checking…'); const b = await checkForUpdate(); if (b) applyUpdate(); else toast(navigator.onLine ? 'You have the latest version' : 'You are offline. Try again later.', navigator.onLine); }} chevron={false} last />
@@ -232,6 +253,44 @@ export default function SettingsTab({ state, wizardOpen, setWizardOpen }) {
       <SetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} settings={settings} />
       <StatementImportSheet open={stmtOpen} onClose={() => setStmtOpen(false)} />
       {editing && <CategoryEditor key={editing.id || 'new'} cat={editing} currency={cur} onClose={() => setEditing(null)} />}
+
+      <BottomSheet open={!!pendingBackup} onClose={() => setPendingBackup(null)} title="Restore or merge backup?">
+        {pendingBackup && (
+          <div className="space-y-3">
+            <p className="px-1 text-[15px] leading-snug text-secondary">
+              Backup has <b className="font-semibold text-label">{pendingBackup.transactions.length}</b> {pendingBackup.transactions.length === 1 ? 'entry' : 'entries'} · this browser has <b className="font-semibold text-label">{transactions.length}</b>.
+            </p>
+            <Button
+              className="w-full"
+              onClick={() => {
+                const res = mergeBackup(pendingBackup);
+                setPendingBackup(null);
+                const parts = [];
+                if (res.added) parts.push(`Merged ${res.added} new`);
+                if (res.merged) parts.push(`${res.merged} already here`);
+                if (res.categoriesAdded) parts.push(`+${res.categoriesAdded} categories`);
+                toast(parts.join(' · ') || 'Everything was already here');
+              }}
+            >
+              Merge into this browser
+            </Button>
+            <Button
+              variant="danger"
+              className="w-full"
+              onClick={() => {
+                importBackup(pendingBackup);
+                setPendingBackup(null);
+                toast('Backup restored');
+              }}
+            >
+              Replace everything
+            </Button>
+            <p className="px-1 text-[13px] text-secondary">
+              <b>Merge</b> keeps everything here and adds missing entries, categories, and monthly repeats from Safari or Chrome. <b>Replace</b> overwrites this browser with the backup.
+            </p>
+          </div>
+        )}
+      </BottomSheet>
 
       <BottomSheet open={sheet === 'brain'} onClose={() => setSheet(null)} title="Privacy & ML Brain">
         <div className="mb-4 grid grid-cols-2 gap-2">

@@ -215,7 +215,107 @@ function findHeaderRow(lines, sep) {
   return null;
 }
 
+const ALLOWED_SOURCES = new Set(['sms', 'wallet', 'email', 'ocr', 'quick', 'statement', 'share', 'manual', 'recurring']);
+
+/** Quote-aware RFC-4180 CSV record splitter (handles commas and newlines inside quoted cells). */
+function splitCsvRecords(content, sep = ',') {
+  const text = String(content || '').replace(/^\uFEFF/, '');
+  const records = [];
+  let row = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (inQuotes && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === sep && !inQuotes) {
+      row.push(cur);
+      cur = '';
+    } else if ((ch === '\r' || ch === '\n') && !inQuotes) {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur);
+      cur = '';
+      if (row.some((c) => c.trim() !== '')) records.push(row);
+      row = [];
+    } else {
+      cur += ch;
+    }
+  }
+  row.push(cur);
+  if (row.some((c) => c.trim() !== '')) records.push(row);
+  return records;
+}
+
+/**
+ * Parse a CSV exported from FlowBudget itself (Settings -> Export CSV).
+ * Preserves exact IDs, positive amounts, ISO timestamps, categories, notes, and sources
+ * so entries can be merged cleanly between Safari, Home Screen, and Chrome.
+ */
+function parseFlowBudgetCsv(content, { now = new Date() } = {}) {
+  const firstLine = String(content || '').replace(/^\uFEFF/, '').split(/\r?\n/)[0] || '';
+  if (!firstLine) return null;
+  const sep = detectDelimiter([firstLine]);
+  const records = splitCsvRecords(content, sep);
+  if (!records.length) return null;
+
+  const cols = records[0].map((c) => c.trim().toLowerCase());
+  const merchantCol = cols.indexOf('merchant');
+  const amountCol = cols.indexOf('amount');
+  const occurredCol = cols.indexOf('occurred_at');
+  const catCol = cols.indexOf('category');
+  const srcCol = cols.indexOf('source');
+  const isFlowBudget = merchantCol > -1 && amountCol > -1 && (occurredCol > -1 || (catCol > -1 && srcCol > -1));
+  if (!isFlowBudget) return null;
+
+  const idCol = cols.indexOf('id');
+  const curCol = cols.indexOf('currency');
+  const acctCol = cols.indexOf('account_label');
+  const noteCol = cols.indexOf('note');
+
+  const transactions = [];
+  let skipped = 0;
+
+  for (let i = 1; i < records.length; i++) {
+    const r = records[i];
+    const amtRaw = parseSignedAmount(r[amountCol]);
+    if (amtRaw === null || amtRaw === 0) {
+      skipped++;
+      continue;
+    }
+    const rawDate = occurredCol > -1 ? (r[occurredCol] || '').trim() : '';
+    const d = rawDate ? new Date(rawDate) : null;
+    const occurred_at = d && !Number.isNaN(d.getTime()) ? d.toISOString() : parseStatementDate(rawDate, now);
+    const rawSource = srcCol > -1 ? (r[srcCol] || '').trim().toLowerCase() : 'manual';
+    const category = catCol > -1 ? (r[catCol] || '').trim() || null : null;
+    const id = idCol > -1 ? (r[idCol] || '').trim() || undefined : undefined;
+    const merchant = (r[merchantCol] || '').trim() || 'Unknown merchant';
+    const tx = {
+      id,
+      amount: Math.round(Math.abs(amtRaw) * 100) / 100,
+      currency: curCol > -1 ? (r[curCol] || '').trim() || 'ZAR' : 'ZAR',
+      merchant,
+      occurred_at,
+      source: ALLOWED_SOURCES.has(rawSource) ? rawSource : 'manual',
+      account_label: acctCol > -1 ? (r[acctCol] || '').trim() : '',
+      category,
+      note: noteCol > -1 ? (r[noteCol] || '').trim() : '',
+      raw_text: '',
+    };
+    transactions.push(tx);
+  }
+
+  return { format: 'flowbudget-csv', bank: 'FlowBudget export', transactions, skipped };
+}
+
 function parseCsv(content, { filename = '', now = new Date() } = {}) {
+  const fb = parseFlowBudgetCsv(content, { now });
+  if (fb) return fb;
+
   const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return { format: 'csv', bank: '', transactions: [], skipped: 0 };
 
